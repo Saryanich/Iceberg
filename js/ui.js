@@ -862,7 +862,8 @@ export async function renderStoriesBar() {
 export async function loadContacts() {
     const contacts = ensureArray(authState.userData?.contacts);
     const c = document.getElementById('contactsList');
-    await renderStoriesBar();
+    // Story queries can fan out across many contacts; do not block the contact list on them.
+    renderStoriesBar().catch(error => console.warn('[Contacts] Stories refresh failed:', error));
     if (!c) return;
     if (!contacts.length) {
         c.innerHTML = '<div class="empty-state">Нет контактов</div>';
