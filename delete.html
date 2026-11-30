@@ -84,10 +84,11 @@ button,input{font:inherit}button{cursor:pointer;border:1px solid var(--line);bor
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, collection, updateDoc, deleteDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, collection, updateDoc, deleteDoc, writeBatch, query, limit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getStorage, ref as storageRef, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
 const firebaseConfig={apiKey:"AIzaSyA6GGJxAiao77U7_9mBUEjftmS_FnSWbIw",authDomain:"glob-data.firebaseapp.com",projectId:"glob-data",storageBucket:"glob-data.firebasestorage.app",messagingSenderId:"122757049174",appId:"1:122757049174:web:ebb425edd0e1a8ea9a44f7"};
-const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);
 const $=id=>document.getElementById(id);
 let records={chats:[],groups:[],channels:[],contacts:[]},profiles=[],activeKind="chats",selected=new Set(),busy=false;
 const labels={chats:"Чаты",groups:"Группы",channels:"Каналы",contacts:"Контакты"};
@@ -147,9 +148,46 @@ async function loadAll(){
   finally{busy=false;$("refresh").disabled=false;updateDeleteButton()}
 }
 async function deleteSubcollection(parentId){
-  const ref=collection(db,"messages",parentId,"msgs");let total=0;
-  while(true){const snap=await getDocs(ref);if(snap.empty)break;for(let i=0;i<snap.docs.length;i+=400){const batch=writeBatch(db);snap.docs.slice(i,i+400).forEach(d=>batch.delete(d.ref));await batch.commit();total+=Math.min(400,snap.docs.length-i)}if(snap.size<400)break}
-  return total;
+  const messagesRef=collection(db,"messages",parentId,"msgs");
+  let total=0,attachmentsDeleted=0;
+  const attachmentErrors=[];
+  while(true){
+    const snap=await getDocs(query(messagesRef,limit(200)));
+    if(snap.empty)break;
+    const attachmentPaths=[];
+    const batch=writeBatch(db);
+    for(const messageDoc of snap.docs){
+      const data=messageDoc.data()||{};
+      const path=data.attachment?.path;
+      if(typeof path==="string"&&path){
+        const expectedPath=typeof data.senderId==="string"&&data.senderId
+          ? "seda-attachments/"+parentId+"/"+data.senderId+"/"+messageDoc.id
+          : "";
+        if(path!==expectedPath){
+          attachmentErrors.push(messageDoc.id+": путь вложения не совпадает с ожидаемым");
+        }else{
+          attachmentPaths.push({messageId:messageDoc.id,path});
+        }
+      }
+      batch.delete(messageDoc.ref);
+    }
+    await batch.commit();
+    total+=snap.size;
+    for(let i=0;i<attachmentPaths.length;i+=10){
+      await Promise.all(attachmentPaths.slice(i,i+10).map(async attachment=>{
+        try{
+          await deleteObject(storageRef(storage,attachment.path));
+          attachmentsDeleted++;
+        }catch(error){
+          if(error?.code!=="storage/object-not-found"){
+            attachmentErrors.push(attachment.messageId+": "+(error?.code||error?.message||"ошибка Storage"));
+          }
+        }
+      }));
+    }
+    if(snap.size<200)break;
+  }
+  return {total,attachmentsDeleted,attachmentErrors};
 }
 async function removeFromProfiles(kind,item){
   for(let i=0;i<profiles.length;i+=350){
@@ -179,18 +217,22 @@ async function assertAdmin(){
 }
 async function performDelete(items){
   await assertAdmin();
-  busy=true;updateDeleteButton();let done=0,errors=[];
+  busy=true;updateDeleteButton();let done=0,attachmentsDeleted=0,errors=[],attachmentErrors=[];
   for(const item of items){
     try{
       if(item.kind==="contacts"){await removeFromProfiles("contacts",item)}
       else if(item.kind==="chats"){
-        await deleteSubcollection(item.id);
+        const cleanup=await deleteSubcollection(item.id);
+        attachmentsDeleted+=cleanup.attachmentsDeleted;
+        attachmentErrors.push(...cleanup.attachmentErrors.map(message=>item.id+": "+message));
         await deleteDoc(doc(db,"messages",item.id)).catch(e=>{if(e.code!=="not-found")throw e});
-        if(item.id.startsWith("seda_"))await deleteDoc(doc(db,"seda_handshakes",item.id)).catch(()=>{});
+        if(item.id.startsWith("seda_")||item.id.startsWith("sedaultra_"))await deleteDoc(doc(db,"seda_handshakes",item.id)).catch(()=>{});
         await removeFromProfiles("chats",item);
       }else{
         const prefix=item.kind==="groups"?"group_":"channel_";
-        await deleteSubcollection(prefix+item.id);
+        const cleanup=await deleteSubcollection(prefix+item.id);
+        attachmentsDeleted+=cleanup.attachmentsDeleted;
+        attachmentErrors.push(...cleanup.attachmentErrors.map(message=>prefix+item.id+": "+message));
         await deleteDoc(doc(db,"messages",prefix+item.id)).catch(e=>{if(e.code!=="not-found")throw e});
         await deleteDoc(doc(db,item.kind,item.id)).catch(e=>{if(e.code!=="not-found")throw e});
         await removeFromProfiles(item.kind,item);
@@ -200,8 +242,8 @@ async function performDelete(items){
     }catch(e){errors.push(item.title+" ("+item.id+"): "+(e.code||e.message||e))}
   }
   busy=false;await loadAll();
-  const summary=`Удалено: ${done} из ${items.length}.`+(errors.length?`\nОшибки:\n${errors.join("\n")}`:"");
-  setStatus(summary,errors.length?"error":"ok");
+  const summary=`Удалено: ${done} из ${items.length}. Вложений Storage удалено: ${attachmentsDeleted}.`+(errors.length?`\nОшибки удаления записей:\n${errors.join("\n")}`:"")+(attachmentErrors.length?`\nФайлы Storage требуют проверки:\n${attachmentErrors.join("\n")}`:"");
+  setStatus(summary,errors.length||attachmentErrors.length?"error":"ok");
 }
 $("loginForm").addEventListener("submit",async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value)}catch(err){loginStatus("Не удалось войти: "+(err.code||err.message))}});
 onAuthStateChanged(auth,async user=>{
