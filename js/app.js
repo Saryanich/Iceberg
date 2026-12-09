@@ -16,7 +16,11 @@ import {
 } from './auth.js';
 
 import * as DB from './db.js';
-import { registerOfflineDevice, prefetchOfflineDeviceKeys } from './offline-keys.js';
+import {
+    registerOfflineDevice, prefetchOfflineDeviceKeys,
+    getSedaRecoveryVault, getLocalSedaRecoveryCode, generateSedaRecoveryCode,
+    restoreSedaRecoveryVault, updateSedaRecoveryVault
+} from './offline-keys.js';
 
 import {
     uiState,
@@ -77,6 +81,166 @@ import {
     cleanupPush,
     refreshTokenForUser
 } from './push.js';
+
+function showSedaRecoveryCodeDialog(code) {
+    const old = document.getElementById('sedaRecoveryDialog');
+    old?.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'sedaRecoveryDialog';
+    overlay.className = 'seda-recovery-overlay';
+    overlay.innerHTML = `
+        <section class="seda-recovery-card" role="dialog" aria-modal="true" aria-labelledby="sedaRecoveryTitle">
+            <div class="seda-recovery-icon">🔐</div>
+            <h2 id="sedaRecoveryTitle">Ключ восстановления SEDA</h2>
+            <p>Этот код позволяет открыть старые зашифрованные чаты на новом устройстве. На сервере хранится только зашифрованная копия ключей.</p>
+            <div class="seda-recovery-code" id="sedaRecoveryCodeValue"></div>
+            <div class="seda-recovery-note" id="sedaRecoveryStatus">Сохраните код в надёжном месте. Без него восстановить историю на новом устройстве нельзя.</div>
+            <div class="seda-recovery-actions">
+                <button type="button" class="btn btn-primary" id="sedaRecoveryCopy">Скопировать код</button>
+                <button type="button" class="btn btn-secondary" id="sedaRecoveryDone">Продолжить</button>
+            </div>
+        </section>`;
+    overlay.querySelector('#sedaRecoveryCodeValue').textContent = code;
+    const close = () => overlay.remove();
+    overlay.querySelector('#sedaRecoveryCopy').addEventListener('click', async () => {
+        const status = overlay.querySelector('#sedaRecoveryStatus');
+        try {
+            await navigator.clipboard.writeText(code);
+            status.textContent = 'Код скопирован. Сохраните его отдельно от устройства.';
+        } catch {
+            const field = document.createElement('textarea');
+            field.value = code;
+            field.setAttribute('readonly', '');
+            field.style.position = 'fixed';
+            field.style.opacity = '0';
+            document.body.appendChild(field);
+            field.select();
+            const copied = document.execCommand('copy');
+            field.remove();
+            status.textContent = copied
+                ? 'Код скопирован. Сохраните его отдельно от устройства.'
+                : 'Не удалось скопировать автоматически. Нажмите и удерживайте код, чтобы скопировать вручную.';
+        }
+    });
+    overlay.querySelector('#sedaRecoveryDone').addEventListener('click', close);
+    overlay.addEventListener('click', event => { if (event.target === overlay) close(); });
+    document.body.appendChild(overlay);
+}
+
+function showSedaRecoveryRestoreDialog(uid) {
+    return new Promise(resolve => {
+        const old = document.getElementById('sedaRecoveryDialog');
+        old?.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'sedaRecoveryDialog';
+        overlay.className = 'seda-recovery-overlay';
+        overlay.innerHTML = `
+            <section class="seda-recovery-card" role="dialog" aria-modal="true" aria-labelledby="sedaRecoveryTitle">
+                <div class="seda-recovery-icon">🧊</div>
+                <h2 id="sedaRecoveryTitle">Восстановление SEDA Ultra</h2>
+                <p>Это новое устройство. Введите код восстановления, чтобы загрузить прежние E2E-ключи и открыть старую историю. Код проверяется на устройстве и не отправляется на сервер.</p>
+                <input id="sedaRecoveryInput" class="seda-recovery-input" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-..." aria-label="Код восстановления SEDA">
+                <div class="seda-recovery-note" id="sedaRecoveryStatus">Код можно посмотреть на прежнем устройстве в Настройках → Ключ восстановления SEDA.</div>
+                <div class="seda-recovery-actions">
+                    <button type="button" class="btn btn-primary" id="sedaRecoveryRestore">Восстановить ключи</button>
+                    <button type="button" class="btn btn-secondary" id="sedaRecoverySkip">Позже</button>
+                </div>
+            </section>`;
+        const input = overlay.querySelector('#sedaRecoveryInput');
+        const status = overlay.querySelector('#sedaRecoveryStatus');
+        const restore = overlay.querySelector('#sedaRecoveryRestore');
+        let finished = false;
+        const finish = value => {
+            if (finished) return;
+            finished = true;
+            overlay.remove();
+            resolve(value);
+        };
+        const submit = async () => {
+            const code = input.value.trim();
+            if (!code) {
+                status.textContent = 'Введите код восстановления.';
+                input.focus();
+                return;
+            }
+            restore.disabled = true;
+            restore.textContent = 'Расшифровка…';
+            try {
+                const result = await restoreSedaRecoveryVault(uid, code);
+                status.textContent = 'Ключи восстановлены.';
+                showToast(`SEDA восстановлена: ${result.restoredIdentities} ключей устройств и ${result.restoredChatKeys} ключей чатов.`, 'success', 5000);
+                finish(true);
+            } catch (error) {
+                status.textContent = error?.message || 'Не удалось восстановить ключи. Проверьте код и подключение.';
+                restore.disabled = false;
+                restore.textContent = 'Восстановить ключи';
+                input.focus();
+            }
+        };
+        restore.addEventListener('click', submit);
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                submit();
+            }
+        });
+        overlay.querySelector('#sedaRecoverySkip').addEventListener('click', () => finish(false));
+        overlay.addEventListener('click', event => { if (event.target === overlay) finish(false); });
+        document.body.appendChild(overlay);
+        setTimeout(() => input.focus(), 80);
+    });
+}
+
+async function prepareSedaRecovery(uid) {
+    const vault = await getSedaRecoveryVault(uid);
+    let code = getLocalSedaRecoveryCode(uid);
+
+    if (vault) {
+        if (!code) {
+            const restored = await showSedaRecoveryRestoreDialog(uid);
+            if (restored) code = getLocalSedaRecoveryCode(uid);
+            else showToast('Новый ключ SEDA создан для этого устройства. Старые сообщения откроются после ввода кода восстановления.', 'warning', 7000);
+        } else {
+            const result = await restoreSedaRecoveryVault(uid, code);
+            if (result.restoredIdentities || result.restoredChatKeys) {
+                console.info('[SEDA recovery] Restored account keys:', result);
+            }
+        }
+    }
+
+    await registerOfflineDevice(uid);
+
+    if (!vault) {
+        code = code || generateSedaRecoveryCode();
+        const saved = await updateSedaRecoveryVault(uid, code);
+        console.info('[SEDA recovery] Encrypted cloud vault created:', saved);
+        showSedaRecoveryCodeDialog(code);
+    } else if (code) {
+        const saved = await updateSedaRecoveryVault(uid, code);
+        console.info('[SEDA recovery] Encrypted cloud vault synchronized:', saved);
+    }
+}
+
+async function openSedaRecoveryTools() {
+    const uid = authState.user?.uid;
+    if (!uid) return;
+    const code = getLocalSedaRecoveryCode(uid);
+    if (code) {
+        showSedaRecoveryCodeDialog(code);
+        return;
+    }
+    const restored = await showSedaRecoveryRestoreDialog(uid);
+    if (restored) {
+        await registerOfflineDevice(uid);
+        const recoveryCode = getLocalSedaRecoveryCode(uid);
+        if (recoveryCode) await updateSedaRecoveryVault(uid, recoveryCode);
+        if (uiState.currentChatId) await loadMessages();
+    }
+}
+
+window.__icebergRestoreSeda = openSedaRecoveryTools;
 
 function initParticles() {
     // Движущийся canvas-фон отключён: на мобильных устройствах он постоянно
@@ -297,15 +461,26 @@ async function bootMessenger(user, userData) {
 
         uiState.autoDeleteHours = authState.userData?.autoDeleteHours || 0;
 
+        // Restore encrypted E2E identities before the first chat history is rendered.
+        // Only the recovery-code-encrypted vault is synced; plaintext private keys never reach Firestore.
+        try {
+            await prepareSedaRecovery(user.uid);
+        } catch (error) {
+            console.error('[SEDA recovery] Startup:', error);
+            showToast('Не удалось синхронизировать хранилище SEDA. Локальные ключи сохранены.', 'warning', 6500);
+            await registerOfflineDevice(user.uid).catch(registerError =>
+                console.error('[SEDA offline] Device registration:', registerError)
+            );
+        }
+
         loadChats();
         subscribeDirectChatUpdates();
         loadGroups();
         loadChannels();
         loadContacts();
 
-        // Register only this device's public ECDH key. Its private key stays in IndexedDB.
         // Cache contact keys so new messages can be sealed even before the sender regains a connection.
-        registerOfflineDevice(user.uid).then(async () => {
+        (async () => {
             const peers = new Set();
             const addMembers = values => {
                 for (const value of Array.isArray(values) ? values : []) {
@@ -328,9 +503,8 @@ async function bootMessenger(user, userData) {
                 if (channel?.createdBy) addMembers([channel.createdBy]);
             }
             await prefetchOfflineDeviceKeys([user.uid, ...peers]);
-        }).catch(error => {
-            console.error('[SEDA offline] Device key registration failed:', error);
-            showToast('Не удалось зарегистрировать ключ этого устройства для автономной доставки.', 'warning', 6000);
+        })().catch(error => {
+            console.error('[SEDA offline] Device-key prefetch failed:', error);
         });
 
         if (navigator.onLine) flushPendingChatSyncs().catch(e => console.warn('[Offline sync]', e));
@@ -877,6 +1051,7 @@ function bindUIEvents() {
         document.getElementById('settingsModal').classList.remove('active');
     };
     document.getElementById('bottomSettingsBtn')?.addEventListener('click', openSettings);
+    document.getElementById('showSedaRecoveryBtn')?.addEventListener('click', openSedaRecoveryTools);
     document.getElementById('clearOfflineCacheBtn')?.addEventListener('click', async () => {
         const button = document.getElementById('clearOfflineCacheBtn');
         if (!confirm('Удалить загруженные на это устройство чаты, сообщения, группы, каналы и контакты? Данные на сервере останутся без изменений.')) return;
