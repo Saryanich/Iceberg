@@ -2818,9 +2818,30 @@ async function uploadEncryptedDirectAttachment(ctx, blob, type, name, preview) {
     try {
         // Keep the existing Storage contract: the parent Firestore message exists
         // before its encrypted object is uploaded. Push waits for attachmentPending=false.
-        await uploadBytes(storageRef(storage, path), encryptedFile.ciphertext, {
-            contentType: 'application/octet-stream'
-        });
+        const objectRef = storageRef(storage, path);
+        try {
+            await uploadBytes(objectRef, encryptedFile.ciphertext, {
+                contentType: 'application/octet-stream',
+                customMetadata: {
+                    encrypted: 'true',
+                    crypto: 'SEDA_ATTACHMENTS_V1'
+                }
+            });
+        } catch (storageError) {
+            const diagnostic = {
+                code: storageError?.code || null,
+                message: storageError?.message || String(storageError),
+                serverResponse: storageError?.serverResponse || storageError?.customData?.serverResponse || null,
+                httpStatus: storageError?.customData?.httpStatus || storageError?.status_ || null,
+                bucket: storage.app?.options?.storageBucket || null,
+                path,
+                encryptedBytes: encryptedFile.ciphertext?.size ?? null,
+                online: navigator.onLine
+            };
+            console.error('[SEDA Storage] Upload failed; diagnostic payload:', diagnostic, storageError);
+            storageError.icebergStorageDiagnostic = diagnostic;
+            throw storageError;
+        }
         uploaded = true;
         await updateDoc(messageRef, {
             attachment: {
@@ -2948,9 +2969,16 @@ export async function sendMediaFile(input) {
         });
     } catch (error) {
         console.error('[Media] Ошибка отправки вложения на этапе "' + stage + '":', error);
-        const detail = String(error?.message || error || 'Неизвестная ошибка').slice(0, 180);
+        const storageInfo = error?.icebergStorageDiagnostic;
+        const detail = storageInfo
+            ? [
+                storageInfo.code || 'Storage error',
+                storageInfo.httpStatus ? 'HTTP ' + storageInfo.httpStatus : '',
+                storageInfo.serverResponse ? String(storageInfo.serverResponse).slice(0, 220) : ''
+            ].filter(Boolean).join(' · ')
+            : String(error?.message || error || 'Неизвестная ошибка').slice(0, 220);
         updateOperationIndicator(indicator, 'Не удалось отправить файл', detail);
-        showToast('Ошибка отправки: ' + detail, 'error', 7000);
+        showToast('Ошибка отправки: ' + detail, 'error', 9000);
         setTimeout(() => removeOperationIndicator(indicator), 6000);
     }
 }
