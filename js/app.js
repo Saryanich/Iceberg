@@ -488,7 +488,7 @@ function setupAuthSyncEvents() {
         
         if (reason !== 'manual') {
             showToast(
-                reason === 'locked' ? '🔒 Аккаунт заблокирован' : 'Вы вышли из аккаунта',
+                reason === 'locked' ? 'Аккаунт заблокирован' : 'Вы вышли из аккаунта',
                 'error'
             );
         }
