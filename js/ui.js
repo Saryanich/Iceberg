@@ -623,6 +623,28 @@ export async function loadChats(forceRefresh = false) {
         chats = visibleChats;
     }
 
+    // Count unread incoming messages for each direct chat.
+    if (navigator.onLine) {
+        for (const chat of chats) {
+            if (!chat?.uid || chat.isGroup || chat.isChannel) continue;
+            try {
+                const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
+                const unreadQuery = query(
+                    collection(db, 'messages', chatId, 'msgs'),
+                    where('senderId', '==', chat.uid),
+                    where('read', '==', false),
+                    limit(100)
+                );
+                const unreadSnapshot = await getDocs(unreadQuery);
+                chat.unreadCount = unreadSnapshot.size;
+                chat.unread = chat.unreadCount > 0;
+            } catch (error) {
+                chat.unreadCount = Number(chat.unreadCount || 0);
+                console.debug('[loadChats] Unread count unavailable:', error?.code || '');
+            }
+        }
+    }
+
     chats = chats.filter(chat => chat && (chat.uid || chat.id) && !chat.isChannel);
     chats.sort((a, b) => toMillis(b.lastMessageTime) - toMillis(a.lastMessageTime) ||
         (a.nickname || a.globalId || '').localeCompare(b.nickname || b.globalId || '', 'ru'));
@@ -678,10 +700,30 @@ function renderChatItem(chat) {
 
     const sub = document.createElement('div');
     sub.className = 'item-subtitle';
-    sub.textContent = chat.lastMessage ? chat.lastMessage.substring(0, 40) : '';
+    sub.textContent = chat.lastMessage ? chat.lastMessage.substring(0, 64) : 'Нет сообщений';
+
+    const meta = document.createElement('div');
+    meta.className = 'chat-item-meta';
+    const time = document.createElement('span');
+    time.className = 'chat-item-time';
+    time.textContent = chat.lastMessageTime ? formatTime(
+        typeof chat.lastMessageTime?.toDate === 'function'
+            ? chat.lastMessageTime.toDate()
+            : chat.lastMessageTime
+    ) : '';
+    meta.appendChild(time);
+    const unreadCount = Math.max(0, Number(chat.unreadCount || 0));
+    if (unreadCount > 0) {
+        const unread = document.createElement('span');
+        unread.className = 'chat-unread-count';
+        unread.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+        unread.setAttribute('aria-label', `Непрочитанных сообщений: ${unreadCount}`);
+        meta.appendChild(unread);
+    }
 
     info.appendChild(nameRow);
     info.appendChild(sub);
+    info.appendChild(meta);
 
     const actions = document.createElement('div');
     actions.className = 'chat-actions';
