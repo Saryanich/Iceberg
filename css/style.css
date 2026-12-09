@@ -5312,12 +5312,9 @@ select {
 
         .app-container {
             position: fixed !important;
-            top: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            bottom: auto !important;
+            inset: 0 !important;
             width: 100% !important;
-            height: var(--iceberg-app-height, 100dvh) !important;
+            height: auto !important;
             min-height: 0 !important;
             max-height: none !important;
             margin: 0 !important;
