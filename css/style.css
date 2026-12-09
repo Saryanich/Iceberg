@@ -4837,9 +4837,10 @@ html,
 body {
     width: 100%;
     min-width: 0;
-    background: var(--bg-primary, #0A0F1E) !important;
     overscroll-behavior: none;
 }
+html { background: transparent !important; }
+body { background: var(--bg-primary, #0A0F1E) !important; }
 body {
     margin: 0 !important;
     padding: 0 !important;
@@ -4861,8 +4862,9 @@ body {
         min-height: 0 !important;
         max-height: none !important;
         overflow: hidden !important;
-        background: var(--bg-primary, #0A0F1E) !important;
     }
+    html { background: transparent !important; }
+    body { background: var(--bg-primary, #0A0F1E) !important; }
 
     .app-container {
         position: fixed !important;
@@ -4883,7 +4885,6 @@ body {
     #messengerApp.messenger-container {
         position: absolute !important;
         inset: 0 !important;
-        display: flex !important;
         width: 100% !important;
         height: 100% !important;
         min-height: 0 !important;
