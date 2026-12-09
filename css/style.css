@@ -4833,3 +4833,60 @@ body {
 #chatScreen .message-seda { border-left: 0 !important; }
 #chatScreen .seda-badge-msg,
 #chatScreen .seda-decrypt-btn { display: none !important; }
+
+
+/* Chat list previews and unread counters */
+.chat-item { min-width: 0; }
+.chat-item .info-small { flex: 1 1 auto; min-width: 0; }
+.chat-item .name-row { min-width: 0; display: flex; align-items: center; gap: 6px; }
+.chat-item .item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item .item-subtitle { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; margin-top: 3px; }
+.chat-item-time { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+.chat-unread-count { flex: 0 0 auto; min-width: 19px; height: 19px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+
+/* Full-bleed iPhone layout: the themed interface itself reaches both edges. */
+@media (max-width: 768px) {
+    html, body { background: var(--bg-secondary) !important; }
+    .app-container, #messengerApp.messenger-container { background: var(--bg-secondary) !important; }
+    #sidebar.sidebar {
+        display: flex !important;
+        flex-direction: column !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        background: var(--bg-secondary) !important;
+    }
+    .iceberg-brand {
+        background: var(--bg-secondary) !important;
+        min-height: calc(58px + env(safe-area-inset-top, 0px)) !important;
+        padding-top: max(10px, env(safe-area-inset-top, 0px)) !important;
+    }
+    .sidebar .tab-content {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        padding-bottom: 0 !important;
+        background: var(--bg-primary) !important;
+    }
+    .sidebar .footer-bar { display: none !important; }
+    .tabs-container.bottom-navigation {
+        bottom: 0 !important;
+        min-height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: max(6px, env(safe-area-inset-bottom, 0px)) !important;
+        background: var(--bg-secondary) !important;
+    }
+    #chatScreen.chat-screen {
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        background: var(--bg-primary) !important;
+    }
+    #chatScreen.show-on-mobile::before { top: 0 !important; }
+    #chatScreen.show-on-mobile .chat-header {
+        margin-top: 0 !important;
+        padding-top: max(8px, env(safe-area-inset-top, 0px)) !important;
+        background: var(--bg-secondary) !important;
+    }
+    #chatScreen .chat-input-area {
+        padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
+        background: var(--bg-secondary) !important;
+    }
+}
