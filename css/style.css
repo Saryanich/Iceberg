@@ -5355,11 +5355,11 @@ select {
         }
 
         #sidebar .tabs-container.bottom-navigation {
-            position: absolute !important;
+            position: fixed !important;
             top: auto !important;
             left: 0 !important;
             right: 0 !important;
-            bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 20px) !important;
             width: 100% !important;
             height: 68px !important;
             min-height: 68px !important;
@@ -5381,7 +5381,7 @@ select {
             min-height: 0 !important;
             max-height: none !important;
             margin: 0 !important;
-            padding: 0 0 calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+            padding: 0 0 calc(88px + env(safe-area-inset-bottom, 0px)) !important;
             box-sizing: border-box !important;
             overflow: hidden !important;
             background: var(--bg-primary) !important;
@@ -5423,3 +5423,36 @@ select {
     display: none !important;
     animation: none !important;
 }
+
+/* Remove only the meaningless moving light sweep from the loading typography.
+   Keep the Iceberg logo, orbit animation, glow and startup screen. */
+#loadingScreen .loading-title {
+    animation: none !important;
+    background: none !important;
+    -webkit-text-fill-color: #d9efff !important;
+    color: #d9efff !important;
+    text-shadow: 0 0 18px rgba(100, 181, 246, .18);
+}
+#loadingScreen .loading-subtitle {
+    animation: none !important;
+}
+#loadingScreen .loading-logo-wrap,
+#loadingScreen .loading-logo-wrap::before,
+#loadingScreen::before,
+#loadingScreen::after,
+#loadingScreen .loading-ring {
+    animation-play-state: running;
+}
+
+/* Keep the bottom navigation visibly above the iPhone home-indicator area. */
+@supports (-webkit-touch-callout: none) {
+    @media (max-width: 768px) and (orientation: portrait) {
+        #sidebar .tabs-container.bottom-navigation {
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 20px) !important;
+        }
+        #sidebar .tab-content {
+            padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+        }
+    }
+}
+
