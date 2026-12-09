@@ -4826,3 +4826,10 @@ body {
 .message-bubble.message-updating {
     animation: none !important;
 }
+
+
+/* Minimal chat header: no presence/security subtitle or crypto badges. */
+#chatScreen #chatStatus { display: none !important; }
+#chatScreen .message-seda { border-left: 0 !important; }
+#chatScreen .seda-badge-msg,
+#chatScreen .seda-decrypt-btn { display: none !important; }
