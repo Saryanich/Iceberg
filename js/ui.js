@@ -614,9 +614,11 @@ export async function loadChats(forceRefresh = false) {
                 }
                 visibleChats.push(chat);
             } catch (error) {
-                // Do not show a chat until its per-user hide marker can be verified.
+                // A failed marker read must never erase an existing conversation.
+                // Keep cached/profile chats visible; only a confirmed hidden marker may hide one.
                 hideMarkerReadFailed = true;
                 console.debug('[loadChats] Could not verify chat hide marker:', error?.code || '');
+                visibleChats.push(chat);
                 continue;
             }
         }
@@ -658,7 +660,7 @@ export async function loadChats(forceRefresh = false) {
     }
     container.innerHTML = '';
     if (!chats.length) {
-        container.innerHTML = '<div class="empty-state">Нет чатов</div>';
+        container.innerHTML = '<div class="empty-state">Здесь появятся ваши диалоги</div>';
     } else {
         for (const chat of chats) container.appendChild(renderChatItem(chat));
     }
