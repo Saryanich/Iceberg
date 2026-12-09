@@ -683,7 +683,7 @@ export async function loadChats(forceRefresh = false) {
                         didChange = true;
                     }
                     if (latestMessage.timestamp) chat.lastMessageTime = latestMessage.timestamp;
-                    if (latestMessage.senderId) chat.unread = latestMessage.senderId !== uid;
+                    if (latestMessage.senderId !== uid && latestMessage.read === false) chat.unread = true;
                 }
 
                 const displayPreview = await getDirectChatDisplayPreview(latestMessage, chatId, uid);
