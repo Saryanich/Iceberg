@@ -10,7 +10,7 @@ import {
 } from './crypto.js';
 import { sedaUltraEncryptWithKey, sedaUltraDecrypt } from './seda-ultra.js';
 import {
-    collection, doc, getDocs, setDoc, serverTimestamp, limit, query
+    collection, doc, getDoc, getDocs, setDoc, updateDoc, serverTimestamp, limit, query
 } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 
 const DEVICE_STORAGE_PREFIX = 'iceberg_device_id_v1_';
@@ -251,33 +251,43 @@ function parseOfflineEnvelope(payload) {
 
 export async function decryptOfflineMessage(chatId, messageId, payload, uid) {
     const parsed = parseOfflineEnvelope(payload);
-    if (!parsed) return null;
+    if (!parsed || !uid) return null;
 
-    const deviceId = getDeviceId(uid);
-    const target = parsed.envelopes.find(item => item?.uid === uid && item?.deviceId === deviceId);
-    if (!target || typeof target.ephemeralPublicKey !== 'string' || typeof target.wrappedKey !== 'string') {
-        return null;
+    // A recovered account can have more than one trusted device identity.
+    // Try every envelope addressed to this account, not only the current browser ID.
+    const targets = parsed.envelopes.filter(item =>
+        item?.uid === uid &&
+        typeof item.deviceId === 'string' &&
+        typeof item.ephemeralPublicKey === 'string' &&
+        typeof item.wrappedKey === 'string'
+    );
+
+    for (const target of targets) {
+        try {
+            const identity = await DB.getDeviceIdentity(target.deviceId);
+            if (!identity?.privateKey || identity.uid !== uid) continue;
+
+            const privateKey = await importPrivateKey(identity.privateKey);
+            const ephemeralPublicKey = await importPublicKey(target.ephemeralPublicKey);
+            const salt = [
+                'Iceberg SEDA offline envelope v1',
+                chatId,
+                messageId,
+                uid,
+                target.deviceId
+            ].join('|');
+            const wrappingKey = await deriveSharedKey(privateKey, ephemeralPublicKey, salt);
+            const messageKey = await aesDecrypt(target.wrappedKey, wrappingKey);
+            if (!messageKey?.startsWith('SEDAKEY:')) continue;
+
+            const text = parsed.ciphertext ? await sedaUltraDecrypt(parsed.ciphertext, messageKey) : null;
+            if (parsed.ciphertext && text === null) continue;
+            return { messageKey, text };
+        } catch (error) {
+            console.warn('[SEDA offline] Device envelope could not be opened:', target.deviceId, error?.name || error);
+        }
     }
-
-    const identity = await DB.getDeviceIdentity(deviceId);
-    if (!identity?.privateKey || identity.uid !== uid) return null;
-
-    const privateKey = await importPrivateKey(identity.privateKey);
-    const ephemeralPublicKey = await importPublicKey(target.ephemeralPublicKey);
-    const salt = [
-        'Iceberg SEDA offline envelope v1',
-        chatId,
-        messageId,
-        uid,
-        deviceId
-    ].join('|');
-    const wrappingKey = await deriveSharedKey(privateKey, ephemeralPublicKey, salt);
-    const messageKey = await aesDecrypt(target.wrappedKey, wrappingKey);
-    if (!messageKey?.startsWith('SEDAKEY:')) return null;
-
-    const text = parsed.ciphertext ? await sedaUltraDecrypt(parsed.ciphertext, messageKey) : null;
-    if (parsed.ciphertext && text === null) return null;
-    return { messageKey, text };
+    return null;
 }
 
 export function isOfflineTextPayload(value) {
@@ -286,6 +296,191 @@ export function isOfflineTextPayload(value) {
 
 export function isOfflineKeyEnvelope(value) {
     return typeof value === 'string' && value.startsWith(KEY_PREFIX);
+}
+
+// ---------------------------------------------------------------------------
+// Encrypted multi-device recovery vault.
+// The server stores ciphertext only. The recovery code never leaves this browser;
+// PBKDF2 + AES-256-GCM protect the private device identities and legacy chat keys.
+// ---------------------------------------------------------------------------
+const RECOVERY_STORAGE_PREFIX = 'iceberg_seda_recovery_code_v1_';
+const RECOVERY_VAULT_VERSION = 1;
+const RECOVERY_PBKDF2_ITERATIONS = 310000;
+
+function bytesToBase64(bytes) {
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return btoa(binary);
+}
+
+function base64ToBytes(value) {
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+}
+
+function normalizeRecoveryCode(value) {
+    return String(value || '').replace(/[^a-f0-9]/gi, '').toLowerCase();
+}
+
+export function generateSedaRecoveryCode() {
+    const random = crypto.getRandomValues(new Uint8Array(32));
+    const hex = Array.from(random, value => value.toString(16).padStart(2, '0')).join('');
+    return hex.match(/.{1,4}/g).join('-').toUpperCase();
+}
+
+export function getLocalSedaRecoveryCode(uid) {
+    if (!uid) return null;
+    try {
+        const value = localStorage.getItem(RECOVERY_STORAGE_PREFIX + uid);
+        return value || null;
+    } catch {
+        return null;
+    }
+}
+
+export async function getSedaRecoveryVault(uid) {
+    if (!uid) return null;
+    const snapshot = await getDoc(doc(db, 'users', uid));
+    if (!snapshot.exists()) return null;
+    const vault = snapshot.data()?.sedaRecoveryVault;
+    return vault?.version === RECOVERY_VAULT_VERSION
+        && typeof vault.salt === 'string'
+        && typeof vault.iv === 'string'
+        && typeof vault.ciphertext === 'string'
+        ? vault
+        : null;
+}
+
+async function deriveRecoveryVaultKey(code, salt) {
+    const normalized = normalizeRecoveryCode(code);
+    if (normalized.length !== 64) throw new Error('Код восстановления должен содержать 64 шестнадцатеричных символа');
+    const material = await crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(normalized),
+        'PBKDF2',
+        false,
+        ['deriveKey']
+    );
+    return await crypto.subtle.deriveKey(
+        {
+            name: 'PBKDF2',
+            salt,
+            iterations: RECOVERY_PBKDF2_ITERATIONS,
+            hash: 'SHA-256'
+        },
+        material,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+    );
+}
+
+export async function restoreSedaRecoveryVault(uid, code) {
+    if (!uid || !code) throw new Error('Введите код восстановления SEDA');
+    const vault = await getSedaRecoveryVault(uid);
+    if (!vault) throw new Error('Зашифрованное хранилище SEDA не найдено');
+
+    try {
+        const key = await deriveRecoveryVaultKey(code, base64ToBytes(vault.salt));
+        const clear = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: base64ToBytes(vault.iv) },
+            key,
+            base64ToBytes(vault.ciphertext)
+        );
+        const data = JSON.parse(new TextDecoder().decode(clear));
+        if (data?.version !== RECOVERY_VAULT_VERSION || data.uid !== uid) {
+            throw new Error('Хранилище принадлежит другому аккаунту или имеет неизвестную версию');
+        }
+
+        let restoredIdentities = 0;
+        for (const identity of Array.isArray(data.identities) ? data.identities : []) {
+            if (!identity || identity.uid !== uid || typeof identity.deviceId !== 'string'
+                || typeof identity.publicKey !== 'string' || !identity.privateKey) continue;
+            const local = await DB.getDeviceIdentity(identity.deviceId).catch(() => null);
+            if (!local) {
+                await DB.saveDeviceIdentity(identity.deviceId, uid, identity.publicKey, identity.privateKey);
+                restoredIdentities++;
+            }
+        }
+
+        let restoredChatKeys = 0;
+        for (const item of Array.isArray(data.chatKeys) ? data.chatKeys : []) {
+            if (!item || typeof item.chatId !== 'string' || !item.chatId.includes(uid)
+                || typeof item.key !== 'string' || !item.key.startsWith('SEDAKEY:')) continue;
+            const localKey = await DB.getChatKey(item.chatId).catch(() => null);
+            if (!localKey) {
+                await DB.saveChatKey(item.chatId, item.key, item.encrypted === true, item.shared === true);
+                if (item.shared === true) await DB.markChatKeyShared(item.chatId);
+                restoredChatKeys++;
+            }
+        }
+
+        localStorage.setItem(RECOVERY_STORAGE_PREFIX + uid, normalizeRecoveryCode(code));
+        return { restoredIdentities, restoredChatKeys };
+    } catch (error) {
+        if (error?.name === 'OperationError' || error instanceof SyntaxError) {
+            throw new Error('Неверный код восстановления или повреждённое хранилище SEDA');
+        }
+        throw error;
+    }
+}
+
+export async function updateSedaRecoveryVault(uid, code) {
+    if (!uid || !code) throw new Error('Нет аккаунта или кода восстановления SEDA');
+
+    const identities = (await DB.getAllDeviceIdentities())
+        .filter(item => item?.uid === uid && typeof item.deviceId === 'string'
+            && typeof item.publicKey === 'string' && item.privateKey)
+        .slice(0, MAX_DEVICES_PER_USER * 2);
+
+    const chatKeys = (await DB.getAllChatKeys())
+        .filter(item => typeof item?.chatId === 'string'
+            && item.chatId.includes(uid)
+            && typeof item.key === 'string'
+            && item.key.startsWith('SEDAKEY:'))
+        .slice(0, 300)
+        .map(item => ({
+            chatId: item.chatId,
+            key: item.key,
+            encrypted: item.encrypted === true,
+            shared: item.shared === true
+        }));
+
+    const clear = new TextEncoder().encode(JSON.stringify({
+        version: RECOVERY_VAULT_VERSION,
+        uid,
+        identities,
+        chatKeys,
+        updatedAt: Date.now()
+    }));
+    if (clear.length > 700000) {
+        throw new Error('Хранилище SEDA слишком большое для безопасного сохранения в профиле');
+    }
+
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveRecoveryVaultKey(code, salt);
+    const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, clear);
+    const vault = {
+        version: RECOVERY_VAULT_VERSION,
+        algorithm: 'PBKDF2-SHA256/AES-256-GCM',
+        iterations: RECOVERY_PBKDF2_ITERATIONS,
+        salt: bytesToBase64(salt),
+        iv: bytesToBase64(iv),
+        ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
+        updatedAt: Date.now()
+    };
+
+    await updateDoc(doc(db, 'users', uid), {
+        sedaRecoveryVault: vault,
+        sedaRecoveryVaultUpdatedAt: serverTimestamp()
+    });
+    localStorage.setItem(RECOVERY_STORAGE_PREFIX + uid, normalizeRecoveryCode(code));
+    return { identityCount: identities.length, chatKeyCount: chatKeys.length };
 }
 
 // Register this browser's public key at startup. The private key remains local.
