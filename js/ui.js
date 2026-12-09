@@ -16,8 +16,8 @@ import {
     decryptOfflineMessage, isOfflineTextPayload, prefetchOfflineDeviceKeys
 } from './offline-keys.js';
 import { storage } from './config.js';
-import { ref as storageRef, uploadBytes, getBytes, deleteObject } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
-import { encryptSedaAttachment, decryptSedaAttachment } from './seda-attachments.js';
+import { ref as storageRef, getBytes, deleteObject } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
+import { encryptSedaAttachment, decryptSedaAttachment, assembleSedaAttachmentChunks } from './seda-attachments.js';
 import { authState } from './auth.js';
 
 // Keep text messages comfortably below Firestore's document-size ceiling.
@@ -182,7 +182,7 @@ function messageContentChanged(previous, next) {
 
     const oldAttachment = previous?.attachment || {};
     const newAttachment = next?.attachment || {};
-    return ['path', 'version', 'wrappedKey', 'encryptedMetadata']
+    return ['path', 'transport', 'version', 'algorithm', 'iv', 'chunkCount', 'chunkSize', 'byteLength', 'wrappedKey', 'encryptedMetadata']
         .some(field => oldAttachment[field] !== newAttachment[field]);
 }
 
@@ -2305,14 +2305,26 @@ async function renderMessage(msg) {
     let mediaSrc = null;
     let decryptedAttachment = null;
     const attachmentKey = messageKey || uiState.currentChatKey;
-    if (!msg.deleted && msg.attachment?.path && attachmentKey) {
+    if (!msg.deleted && msg.attachment?.transport === 'firestore-c2a-lite-v1' && attachmentKey) {
         try {
+            const bytes = await readFirestoreAttachmentBytes(
+                uiState.currentChatId, msg.id, msg.attachment
+            );
+            decryptedAttachment = await decryptSedaAttachment(bytes, msg.attachment, attachmentKey);
+            mediaSrc = URL.createObjectURL(decryptedAttachment.blob);
+            if (isEncrypted) isDecrypted = true;
+        } catch (error) {
+            console.error('[SEDA Attachments Lite] Не удалось собрать или расшифровать вложение:', error);
+        }
+    } else if (!msg.deleted && msg.attachment?.path && attachmentKey) {
+        try {
+            // Backward compatibility for old messages stored in Firebase Storage.
             const bytes = await getBytes(storageRef(storage, msg.attachment.path));
             decryptedAttachment = await decryptSedaAttachment(bytes, msg.attachment, attachmentKey);
             mediaSrc = URL.createObjectURL(decryptedAttachment.blob);
             if (isEncrypted) isDecrypted = true;
         } catch (error) {
-            console.error('[SEDA attachment]', error);
+            console.error('[SEDA legacy attachment]', error);
         }
     } else if (!msg.deleted && msg.media && !msg.mediaEncrypted) {
         mediaSrc = msg.media;
@@ -2773,7 +2785,28 @@ export async function sendSticker(sticker) {
 }
 
 async function dataUrlToBlob(data){return await(await fetch(data)).blob();}
-async function uploadEncryptedDirectAttachment(ctx, blob, type, name, preview) {
+async function readFirestoreAttachmentBytes(chatId, messageId, attachment) {
+    const chunksRef = collection(db, 'messages', chatId, 'msgs', messageId, 'attachmentChunks');
+    const snapshot = await getDocs(query(chunksRef, orderBy('index')));
+    return await assembleSedaAttachmentChunks(
+        snapshot.docs.map(item => item.data()),
+        attachment
+    );
+}
+
+async function deleteFirestoreAttachmentChunks(chatId, messageId) {
+    const chunksRef = collection(db, 'messages', chatId, 'msgs', messageId, 'attachmentChunks');
+    const snapshot = await getDocs(chunksRef);
+    const docs = snapshot.docs;
+    for (let offset = 0; offset < docs.length; offset += 400) {
+        const batch = writeBatch(db);
+        for (const item of docs.slice(offset, offset + 400)) batch.delete(item.ref);
+        await batch.commit();
+    }
+    return docs.length;
+}
+
+async function uploadEncryptedDirectAttachment(ctx, blob, type, name, preview, onProgress = null) {
     const messageRef = doc(collection(db, 'messages', ctx.chatId, 'msgs'));
     const messageId = messageRef.id;
     let key = null;
@@ -2788,79 +2821,76 @@ async function uploadEncryptedDirectAttachment(ctx, blob, type, name, preview) {
         keyEnvelope = await encodeOfflineKeyEnvelope(offline.envelopes);
         cryptoVersion = 'SEDA_OFFLINE_1';
     } catch (offlineError) {
-        // Only legacy one-to-one chats have the older shared SEDA handshake.
+        // Compatibility fallback for older direct chats with an already-shared SEDA key.
         if (!ctx.currentChat) throw offlineError;
-        console.warn('[SEDA offline attachment] Falling back to a legacy direct-chat key:', offlineError);
+        console.warn('[SEDA Attachments Lite] Offline recipient-key envelope unavailable:', offlineError);
         key = ctx.sedaKey || await DB.getChatKey(ctx.chatId).catch(() => null);
-        if (!key?.startsWith('SEDAKEY:') || !await DB.isChatKeyShared(ctx.chatId).catch(() => false)) throw offlineError;
+        if (!key?.startsWith('SEDAKEY:') || !await DB.isChatKeyShared(ctx.chatId).catch(() => false)) {
+            throw offlineError;
+        }
     }
 
     const encryptedFile = await encryptSedaAttachment(blob, key, name);
-    const path = 'seda-attachments/' + ctx.chatId + '/' + authState.user.uid + '/' + messageId;
-    await setDoc(messageRef, {
-        text: '',
-        ...(keyEnvelope ? { keyEnvelope } : {}),
-        senderId: authState.user.uid,
-        senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
-        timestamp: serverTimestamp(),
-        read: false,
-        encrypted: !!keyEnvelope,
-        cryptoVersion,
-        mediaEncrypted: true,
-        type,
-        attachmentPending: true,
-        replyTo: uiState.currentChatId === ctx.chatId ? (uiState.replyTo || null) : null,
-        reactions: {},
-        ...(ctx.forwardedFrom ? { forwarded: true, forwardedFrom: ctx.forwardedFrom } : {})
-    });
+    const chunksRef = collection(db, 'messages', ctx.chatId, 'msgs', messageId, 'attachmentChunks');
+    let parentCreated = false;
 
-    let uploaded = false;
     try {
-        // Keep the existing Storage contract: the parent Firestore message exists
-        // before its encrypted object is uploaded. Push waits for attachmentPending=false.
-        const objectRef = storageRef(storage, path);
-        try {
-            await uploadBytes(objectRef, encryptedFile.ciphertext, {
-                contentType: 'application/octet-stream',
-                customMetadata: {
-                    encrypted: 'true',
-                    crypto: 'SEDA_ATTACHMENTS_V1'
-                }
-            });
-        } catch (storageError) {
-            const diagnostic = {
-                code: storageError?.code || null,
-                message: storageError?.message || String(storageError),
-                serverResponse: storageError?.serverResponse || storageError?.customData?.serverResponse || null,
-                httpStatus: storageError?.customData?.httpStatus || storageError?.status_ || null,
-                bucket: storage.app?.options?.storageBucket || null,
-                path,
-                encryptedBytes: encryptedFile.ciphertext?.size ?? null,
-                online: navigator.onLine
-            };
-            console.error('[SEDA Storage] Upload failed; diagnostic payload:', diagnostic, storageError);
-            storageError.icebergStorageDiagnostic = diagnostic;
-            throw storageError;
+        await setDoc(messageRef, {
+            text: '',
+            ...(keyEnvelope ? { keyEnvelope } : {}),
+            senderId: authState.user.uid,
+            senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
+            timestamp: serverTimestamp(),
+            read: false,
+            encrypted: !!keyEnvelope,
+            cryptoVersion,
+            mediaEncrypted: true,
+            type,
+            attachmentPending: true,
+            replyTo: uiState.currentChatId === ctx.chatId ? (uiState.replyTo || null) : null,
+            reactions: {},
+            ...(ctx.forwardedFrom ? { forwarded: true, forwardedFrom: ctx.forwardedFrom } : {})
+        });
+        parentCreated = true;
+
+        // C2A + SEDA ciphertext is split into Base64 text chunks. No Firebase Storage
+        // request is made; each Firestore document stays comfortably below 1 MiB.
+        const total = encryptedFile.chunks.length;
+        const BATCH_SIZE = 400;
+        for (let offset = 0; offset < total; offset += BATCH_SIZE) {
+            const batch = writeBatch(db);
+            const current = encryptedFile.chunks.slice(offset, offset + BATCH_SIZE);
+            for (const chunk of current) {
+                const chunkId = String(chunk.index).padStart(6, '0');
+                batch.set(doc(chunksRef, chunkId), {
+                    index: chunk.index,
+                    data: chunk.data,
+                    crc32: chunk.crc32
+                });
+            }
+            await batch.commit();
+            if (typeof onProgress === 'function') {
+                onProgress(Math.min(offset + current.length, total), total);
+            }
         }
-        uploaded = true;
+
         await updateDoc(messageRef, {
             attachment: {
-                path,
+                transport: encryptedFile.transport,
                 version: encryptedFile.version,
-                wrappedKey: encryptedFile.wrappedKey,
-                encryptedMetadata: encryptedFile.encryptedMetadata
+                algorithm: encryptedFile.algorithm,
+                iv: encryptedFile.iv,
+                byteLength: encryptedFile.byteLength,
+                chunkSize: encryptedFile.chunkSize,
+                chunkCount: encryptedFile.chunkCount
             },
             attachmentPending: false
         });
     } catch (error) {
-        if (uploaded) {
-            await deleteObject(storageRef(storage, path)).catch(cleanupError => {
-                if (cleanupError?.code !== 'storage/object-not-found') {
-                    console.warn('[SEDA attachment] Failed to clean up an incomplete upload:', cleanupError?.code || cleanupError);
-                }
-            });
-        }
-        await deleteDoc(messageRef).catch(() => {});
+        await deleteFirestoreAttachmentChunks(ctx.chatId, messageId).catch(cleanupError => {
+            console.warn('[SEDA Attachments Lite] Failed to clean up incomplete Firestore chunks:', cleanupError);
+        });
+        if (parentCreated) await deleteDoc(messageRef).catch(() => {});
         throw error;
     }
 
@@ -2912,11 +2942,14 @@ export async function sendMediaFile(input) {
         if (isEncryptedConversation(chatContext)) {
             // Keep the original File as a Blob. Do not expand a 25 MiB file into a
             // base64 data URL and then copy it back into a Blob on mobile Safari.
-            stage = 'шифрование SEDA';
+            stage = 'упаковка C2A, сжатие и шифрование SEDA';
             updateOperationIndicator(indicator, 'Шифруем файл SEDA…', formatBytes(file.size));
-            await uploadEncryptedDirectAttachment(chatContext, file, mediaType, file.name, preview);
+            updateOperationIndicator(indicator, 'Упаковка C2A и шифрование SEDA…', formatBytes(file.size));
+            await uploadEncryptedDirectAttachment(chatContext, file, mediaType, file.name, preview, (done, total) => {
+                updateOperationIndicator(indicator, 'Передача фрагментов Firestore…', done + ' / ' + total);
+            });
             removeOperationIndicator(indicator);
-            showToast('Вложение отправлено через SEDA Attachments', 'success');
+            showToast('Вложение отправлено через SEDA Attachments Lite', 'success');
             return;
         }
 
@@ -3433,14 +3466,14 @@ export async function forwardMessage(id, msgData) {
         };
 
         const isMediaMessage = ['photo', 'video', 'audio', 'file'].includes(message.type)
-            || !!message.attachment?.path
+            || !!message.attachment
             || (typeof message.media === 'string' && message.media.length > 0);
 
         if (isMediaMessage) {
             let blob;
             let fileName = message.fileName || 'file';
 
-            if (message.attachment?.path) {
+            if (message.attachment?.transport === 'firestore-c2a-lite-v1' || message.attachment?.path) {
                 let attachmentKey = null;
                 if (message.cryptoVersion === 'SEDA_OFFLINE_1') {
                     const payload = message.keyEnvelope || message.text;
@@ -3456,7 +3489,10 @@ export async function forwardMessage(id, msgData) {
                 if (!attachmentKey?.startsWith('SEDAKEY:')) {
                     throw new Error('Не найден ключ для расшифровки исходного вложения');
                 }
-                const encryptedBytes = await getBytes(storageRef(storage, message.attachment.path));
+
+                const encryptedBytes = message.attachment.transport === 'firestore-c2a-lite-v1'
+                    ? await readFirestoreAttachmentBytes(sourceChatId, id, message.attachment)
+                    : await getBytes(storageRef(storage, message.attachment.path));
                 const openedAttachment = await decryptSedaAttachment(
                     encryptedBytes,
                     message.attachment,
@@ -3588,19 +3624,27 @@ export async function deleteMessage(id) {
             replyTo: null
         });
         let attachmentCleanupFailed = false;
+        if (m.attachment?.transport === 'firestore-c2a-lite-v1') {
+            try {
+                await deleteFirestoreAttachmentChunks(uiState.currentChatId, id);
+            } catch (chunkError) {
+                attachmentCleanupFailed = true;
+                console.warn('[Messages] Attachment chunks could not be deleted:', chunkError);
+            }
+        }
         if (attachmentPath) {
             try {
                 await deleteObject(storageRef(storage, attachmentPath));
             } catch (storageError) {
                 if (storageError?.code !== 'storage/object-not-found') {
                     attachmentCleanupFailed = true;
-                    console.warn('[Messages] Attachment was hidden, but Storage cleanup failed:', storageError?.code || storageError);
+                    console.warn('[Messages] Legacy Storage attachment cleanup failed:', storageError?.code || storageError);
                 }
             }
         }
         showToast(
             attachmentCleanupFailed
-                ? 'Сообщение удалено, но файл остался в Storage — проверьте Storage Rules.'
+                ? 'Сообщение удалено, но не все данные вложения удалось очистить. Проверьте Firestore / Storage Rules.'
                 : 'Сообщение удалено',
             attachmentCleanupFailed ? 'warning' : 'success',
             5500
