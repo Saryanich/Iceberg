@@ -12,7 +12,7 @@ const TRANSPORT = 'firestore-c2a-lite-v1';
 const C2A_MAGIC = [0x43, 0x32, 0x46, 0x37]; // Same C2F7 signature as Saryanich/c2a File -> Code.
 const C2A_VERSION = 7;
 export const SEDA_ATTACHMENT_CHUNK_BYTES = 192 * 1024; // Base64 remains well below Firestore's 1 MiB/document limit.
-const LEGACY_CHUNK_BYTES = 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 const CRC_TABLE = (() => {
     const table = new Uint32Array(256);
@@ -128,6 +128,7 @@ function decodeC2A(input) {
 
 export async function encryptSedaAttachment(blob, chatKey, name = 'file') {
     if (!(blob instanceof Blob)) throw new TypeError('Ожидается Blob');
+    if (blob.size > MAX_ATTACHMENT_BYTES) throw new Error('Файл превышает лимит 25 МиБ');
     if (!chatKey?.startsWith('SEDAKEY:')) throw new Error('Не готов ключ SEDA для вложения');
 
     const original = new Uint8Array(await blob.arrayBuffer());
@@ -244,6 +245,9 @@ export async function decryptSedaAttachment(input, meta, chatKey) {
     const c2aBytes = await sedaUltraDecryptBytesOnce(ciphertext, meta.iv, chatKey);
     const decoded = decodeC2A(c2aBytes);
     const details = decoded.metadata;
+    if (!Number.isSafeInteger(details.originalSize) || details.originalSize < 0 || details.originalSize > MAX_ATTACHMENT_BYTES) {
+        throw new Error('Некорректный исходный размер C2A');
+    }
     let restoredBytes;
     if (details.compression === 'gzip') {
         restoredBytes = await gunzip(decoded.payload);
