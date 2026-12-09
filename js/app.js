@@ -78,23 +78,7 @@ import {
     refreshTokenForUser
 } from './push.js';
 
-// iPhone standalone PWA: use the physical screen height, not Safari's
-// shortened visual viewport. This keeps the app background and bottom nav
-// behind the home-indicator safe area instead of leaving a blank band.
-function syncIcebergViewport() {
-    const standalone = navigator.standalone === true ||
-        window.matchMedia?.('(display-mode: standalone)').matches === true;
-    const height = standalone && Number(window.screen?.height) > 0
-        ? window.screen.height
-        : (window.visualViewport?.height || window.innerHeight);
-    document.documentElement.style.setProperty('--iceberg-app-height', `${Math.ceil(height)}px`);
-    document.documentElement.style.setProperty('--iceberg-app-width', `${Math.ceil(window.screen?.width || window.innerWidth)}px`);
-}
-
-syncIcebergViewport();
-window.addEventListener('resize', syncIcebergViewport, { passive: true });
-window.visualViewport?.addEventListener('resize', syncIcebergViewport, { passive: true });
-window.addEventListener('orientationchange', () => setTimeout(syncIcebergViewport, 80), { passive: true });
+// The app shell is pinned to the full viewport in CSS; do not size it from screen.height.
 
 function initParticles() {
     // Движущийся canvas-фон отключён: на мобильных устройствах он постоянно
