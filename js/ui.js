@@ -439,6 +439,64 @@ export async function compressImage(file, maxBytes = 3 * 1024 * 1024) {
         reader.readAsDataURL(file);
     });
 }
+ 
+// SEDA media path: normalize iPhone/HEIC camera photos to a compact JPEG
+// before encryption, without expanding the original into a large base64 string.
+export async function compressImageBlob(file, maxBytes = 3 * 1024 * 1024) {
+    let source = null;
+    let objectUrl = null;
+    try {
+        if (typeof createImageBitmap === 'function') {
+            try { source = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+            catch { source = null; }
+        }
+        if (!source) {
+            objectUrl = URL.createObjectURL(file);
+            source = await new Promise((resolve, reject) => {
+                const image = new Image();
+                image.onload = () => resolve(image);
+                image.onerror = () => reject(new Error('Браузер не смог открыть фотографию. Попробуйте сохранить её как JPEG.'));
+                image.src = objectUrl;
+            });
+        }
+        const originalWidth = source.width, originalHeight = source.height;
+        if (!originalWidth || !originalHeight) throw new Error('Не удалось определить размеры фотографии.');
+        let ratio = Math.min(1, MAX_PHOTO_DIMENSION / Math.max(originalWidth, originalHeight));
+        let width = Math.max(1, Math.round(originalWidth * ratio));
+        let height = Math.max(1, Math.round(originalHeight * ratio));
+        const canvas = document.createElement('canvas');
+        const context = canvas.getContext('2d', { alpha: false });
+        if (!context) throw new Error('Не удалось подготовить фотографию.');
+        const render = (w, h) => {
+            canvas.width = w; canvas.height = h;
+            context.fillStyle = '#ffffff';
+            context.fillRect(0, 0, w, h);
+            context.drawImage(source, 0, 0, w, h);
+        };
+        const toJpeg = quality => new Promise((resolve, reject) => {
+            canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Не удалось сжать фотографию.')), 'image/jpeg', quality);
+        });
+        render(width, height);
+        let quality = 0.88;
+        let blob = await toJpeg(quality);
+        while (blob.size > maxBytes && quality > 0.48) {
+            quality = Math.max(0.48, quality - 0.08);
+            blob = await toJpeg(quality);
+        }
+        if (blob.size > maxBytes) {
+            ratio = Math.sqrt(maxBytes / blob.size) * 0.90;
+            width = Math.max(640, Math.floor(width * ratio));
+            height = Math.max(640, Math.floor(height * ratio));
+            render(width, height);
+            blob = await toJpeg(0.48);
+        }
+        if (!blob.size) throw new Error('После сжатия фотография оказалась пустой.');
+        return blob;
+    } finally {
+        if (source && typeof source.close === 'function') source.close();
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+    }
+}
 
 export function setTheme(theme, options = {}) {
     if (!THEMES.includes(theme)) theme = 'dark';
@@ -1766,6 +1824,8 @@ export async function selectChat(chat) {
     uiState.currentChat = chat;
     uiState.currentGroup = null;
     uiState.currentChannel = null;
+    const chatManageBtn = document.getElementById('chatManageBtn');
+    if (chatManageBtn) chatManageBtn.style.display = 'none';
 
     uiState.currentChatId='sedaultra_'+[authState.user.uid,chat.uid].sort().join('_');const cachedKey=await DB.getChatKey(uiState.currentChatId);const keyReady=cachedKey?.startsWith('SEDAKEY:')&&await DB.isChatKeyShared(uiState.currentChatId);uiState.currentChatKey=keyReady?cachedKey:null;uiState.sedaSessionReady=!!keyReady;renderChatHeader();try{await ensureMessageThread(uiState.currentChatId,{kind:'direct',participants:[chat.uid]});}catch(err){console.error('[Messages] Thread setup:',err);showToast('Не удалось подготовить историю чата. Проверьте права Firestore.','error',4000);}// Offline device-key envelopes do not require a live chat handshake.
     document.getElementById('chatInputArea').style.display = 'flex';
@@ -1868,6 +1928,8 @@ export async function selectChannel(channel) {
     }
 
     uiState.currentChannel = freshChannel;
+    const chatManageBtn = document.getElementById('chatManageBtn');
+    if (chatManageBtn) chatManageBtn.style.display = 'inline-flex';
     uiState.currentChat = null;
     uiState.currentGroup = null;
     uiState.currentChatId = `channel_${freshChannel.id}`;
@@ -2940,12 +3002,17 @@ export async function sendMediaFile(input) {
     let stage = 'чтение файла';
     try {
         if (isEncryptedConversation(chatContext)) {
-            // Keep the original File as a Blob. Do not expand a 25 MiB file into a
-            // base64 data URL and then copy it back into a Blob on mobile Safari.
-            stage = 'упаковка C2A, сжатие и шифрование SEDA';
-            updateOperationIndicator(indicator, 'Шифруем файл SEDA…', formatBytes(file.size));
-            updateOperationIndicator(indicator, 'Упаковка C2A и шифрование SEDA…', formatBytes(file.size));
-            await uploadEncryptedDirectAttachment(chatContext, file, mediaType, file.name, preview, (done, total) => {
+            stage = 'подготовка фотографии для SEDA';
+            let attachmentBlob = file;
+            let attachmentName = file.name || 'photo';
+            if (mediaType === 'photo') {
+                updateOperationIndicator(indicator, 'Сжимаем фотографию…', formatBytes(file.size));
+                attachmentBlob = await compressImageBlob(file, 3 * 1024 * 1024);
+                attachmentName = attachmentName.replace(/\\.(heic|heif|png|webp|jpe?g)$/i, '') + '.jpg';
+            }
+            stage = 'упаковка C2A и шифрование SEDA';
+            updateOperationIndicator(indicator, 'Упаковка C2A и шифрование SEDA…', formatBytes(attachmentBlob.size));
+            await uploadEncryptedDirectAttachment(chatContext, attachmentBlob, mediaType, attachmentName, preview, (done, total) => {
                 updateOperationIndicator(indicator, 'Передача фрагментов Firestore…', done + ' / ' + total);
             });
             removeOperationIndicator(indicator);
