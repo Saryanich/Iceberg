@@ -13,7 +13,8 @@ import {
 import * as DB from './db.js';
 import {
     encryptOfflineText, createOfflineMessageKey, encodeOfflineKeyEnvelope,
-    decryptOfflineMessage, isOfflineTextPayload, prefetchOfflineDeviceKeys
+    decryptOfflineMessage, isOfflineTextPayload, prefetchOfflineDeviceKeys,
+    getLocalSedaRecoveryCode, updateSedaRecoveryVault
 } from './offline-keys.js';
 import { storage } from './config.js';
 import { ref as storageRef, uploadBytes, getBytes, deleteObject } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
@@ -2131,7 +2132,7 @@ async function renderMessage(msg) {
                     isDecrypted = true;
                 }
             } else if (msg.type === 'text') {
-                displayText = '[Это сообщение зашифровано для другого устройства или ключ недоступен]';
+                displayText = '[Нет ключа этого устройства. Восстановите ключ SEDA, чтобы открыть сообщение]';
             }
             div.classList.add('message-seda');
         } catch (error) {
@@ -2150,7 +2151,7 @@ async function renderMessage(msg) {
                 displayText = '[Не удалось расшифровать SEDA Ultra]';
             }
         } else {
-            displayText = '[Зашифровано — ожидается ключ SEDA Ultra]';
+            displayText = '[Ключ SEDA Ultra недоступен на этом устройстве. Восстановите ключи аккаунта]';
             div.classList.add('message-seda');
         }
     }
@@ -2241,8 +2242,15 @@ async function renderMessage(msg) {
     if (isEncrypted && !isDecrypted) {
         const btn = document.createElement('button');
         btn.className = 'seda-decrypt-btn';
-        btn.textContent = '🔐 Ожидается установка SEDA Ultra';
-        btn.disabled = true;
+        btn.type = 'button';
+        btn.textContent = '🔐 Восстановить ключ SEDA';
+        btn.disabled = false;
+        btn.onclick = async event => {
+            event.stopPropagation();
+            if (typeof window.__icebergRestoreSeda === 'function') {
+                await window.__icebergRestoreSeda();
+            }
+        };
         div.appendChild(btn);
     }
     if (isDecrypted) {
@@ -3545,6 +3553,9 @@ function watchSedaInitiatorHandshake(chatId) {
 
             await DB.saveChatKey(chatId, key);
             await DB.markChatKeyShared(chatId);
+            const recoveryCode = getLocalSedaRecoveryCode(authState.user?.uid);
+            if (recoveryCode) updateSedaRecoveryVault(authState.user.uid, recoveryCode)
+                .catch(error => console.warn('[SEDA recovery] Chat key backup:', error?.code || error));
             resolveSedaKeyWaiters(chatId, key);
 
             if (uiState.currentChatId === chatId) {
@@ -3621,6 +3632,9 @@ function watchSedaPeerHandshake(chatId) {
             await DB.saveECDHKeys(chatId, publicKey, privateKey);
             await DB.saveChatKey(chatId, key);
             await DB.markChatKeyShared(chatId);
+            const recoveryCode = getLocalSedaRecoveryCode(authState.user?.uid);
+            if (recoveryCode) updateSedaRecoveryVault(authState.user.uid, recoveryCode)
+                .catch(error => console.warn('[SEDA recovery] Chat key backup:', error?.code || error));
 
             await updateDoc(ref, {
                 peerPublicKey: publicKey,
