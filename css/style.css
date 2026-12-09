@@ -4845,192 +4845,308 @@ body {
 .chat-item-time { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .chat-unread-count { flex: 0 0 auto; min-width: 19px; height: 19px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
 
-/* Full-bleed iPhone layout: the themed interface itself reaches both edges. */
-@media (max-width: 768px) {
-    html, body { background: var(--bg-secondary) !important; }
-    .app-container, #messengerApp.messenger-container { background: var(--bg-secondary) !important; }
-    #sidebar.sidebar {
-        display: flex !important;
-        flex-direction: column !important;
-        height: 100% !important;
-        min-height: 0 !important;
-        background: var(--bg-secondary) !important;
-    }
-    .iceberg-brand {
-        background: var(--bg-secondary) !important;
-        min-height: calc(58px + env(safe-area-inset-top, 0px)) !important;
-        padding-top: max(10px, env(safe-area-inset-top, 0px)) !important;
-    }
-    .sidebar .tab-content {
-        flex: 1 1 auto !important;
-        min-height: 0 !important;
-        padding-bottom: 0 !important;
-        background: var(--bg-primary) !important;
-    }
-    .sidebar .footer-bar { display: none !important; }
-    .tabs-container.bottom-navigation {
-        bottom: 0 !important;
-        min-height: calc(58px + env(safe-area-inset-bottom, 0px)) !important;
-        padding-bottom: max(6px, env(safe-area-inset-bottom, 0px)) !important;
-        background: var(--bg-secondary) !important;
-    }
-    #chatScreen.chat-screen {
-        padding-top: 0 !important;
-        padding-bottom: 0 !important;
-        background: var(--bg-primary) !important;
-    }
-    #chatScreen.show-on-mobile::before { top: 0 !important; }
-    #chatScreen.show-on-mobile .chat-header {
-        margin-top: 0 !important;
-        padding-top: max(8px, env(safe-area-inset-top, 0px)) !important;
-        background: var(--bg-secondary) !important;
-    }
-    #chatScreen .chat-input-area {
-        padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)) !important;
-        background: var(--bg-secondary) !important;
-    }
+/* Unified mobile layout: one viewport, one safe-area inset, no bottom chin. */
+body.theme-dark,
+body.theme-light,
+body.theme-rose,
+body.theme-blue {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+body.theme-dark { color-scheme: dark; }
+body.theme-light,
+body.theme-rose,
+body.theme-blue { color-scheme: light; }
+
+.iceberg-brand .iceberg-brand-title,
+#chatScreen.chat-screen.show-on-mobile::before {
+    color: var(--text-primary) !important;
+    opacity: 1 !important;
+    filter: none !important;
+    text-shadow: none !important;
+    -webkit-text-fill-color: currentColor !important;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
 }
 
-/* iPhone: remove the unused bottom strip without changing the original visual theme. */
 @media (max-width: 768px) {
-    html, body {
+    html,
+    body {
+        width: 100%;
         height: 100%;
-        min-height: 100%;
+        min-height: 0;
         margin: 0;
         padding: 0;
         overflow: hidden;
     }
+
     body {
+        height: 100dvh;
         min-height: 100dvh;
+        background: var(--bg-primary);
     }
-    .app-container,
-    .messenger-container {
+
+    .app-container {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
         height: 100dvh !important;
-        min-height: 100dvh !important;
+        min-height: 0 !important;
         max-height: 100dvh !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        background: var(--bg-primary);
     }
+
+    #messengerApp.messenger-container {
+        position: relative;
+        width: 100% !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        max-height: 100% !important;
+        overflow: hidden !important;
+        background: var(--bg-secondary);
+    }
+
     #sidebar.sidebar {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: auto !important;
         min-height: 0 !important;
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+        background: var(--bg-secondary) !important;
     }
-    .sidebar .tab-content {
+
+    #sidebar .iceberg-brand {
+        flex: 0 0 auto !important;
+        box-sizing: border-box !important;
+        min-height: calc(68px + env(safe-area-inset-top, 0px)) !important;
+        height: auto !important;
+        padding-top: max(12px, env(safe-area-inset-top, 0px)) !important;
+        background: var(--bg-secondary) !important;
+    }
+
+    #sidebar .stories-bar {
+        flex: 0 0 82px !important;
+        min-height: 82px !important;
+        max-height: 82px !important;
+        box-sizing: border-box !important;
+        padding: 6px 10px !important;
+        background: var(--bg-secondary) !important;
+    }
+
+    #sidebar .search-area {
+        flex: 0 0 auto !important;
         min-height: 0 !important;
+        box-sizing: border-box !important;
+        background: var(--bg-secondary) !important;
     }
-    .tabs-container.bottom-navigation {
-        margin-bottom: 0 !important;
-        padding-bottom: max(5px, env(safe-area-inset-bottom, 0px)) !important;
+
+    #sidebar .tab-content {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        padding: 0 0 calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+        background: var(--bg-primary) !important;
+    }
+
+    #sidebar .tab-pane,
+    #sidebar .tab-pane.active {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: hidden !important;
+    }
+
+    #sidebar .chats-list,
+    #sidebar .channels-list,
+    #sidebar .groups-list,
+    #sidebar .contacts-list {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        padding-bottom: 8px !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch;
+        background: var(--bg-primary);
+    }
+
+    #sidebar .footer-bar { display: none !important; }
+
+    #sidebar .tabs-container.bottom-navigation {
+        position: absolute !important;
+        z-index: 40 !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+        margin: 0 !important;
+        padding: 7px max(8px, env(safe-area-inset-right, 0px))
+            max(7px, env(safe-area-inset-bottom, 0px))
+            max(8px, env(safe-area-inset-left, 0px)) !important;
+        box-sizing: border-box !important;
+        display: grid !important;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        gap: 3px !important;
+        border: 0 !important;
+        border-top: 1px solid var(--border) !important;
+        background: color-mix(in srgb, var(--bg-secondary) 96%, transparent) !important;
+        -webkit-backdrop-filter: blur(3px) saturate(105%);
+        backdrop-filter: blur(3px) saturate(105%);
+    }
+
+    #sidebar .bottom-navigation .tab {
+        min-width: 0 !important;
+        min-height: 54px !important;
+        height: 54px !important;
+        padding: 4px 1px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px !important;
+        border: 0 !important;
+        border-radius: 14px !important;
+        color: var(--text-secondary) !important;
+        background: transparent !important;
+        font-size: clamp(9px, 2.7vw, 12px) !important;
+        line-height: 1.1 !important;
+        white-space: nowrap !important;
+    }
+
+    #sidebar .bottom-navigation .tab.active {
+        color: var(--accent) !important;
+        background: color-mix(in srgb, var(--accent) 13%, transparent) !important;
+    }
+
+    #sidebar .bottom-navigation .tab .nav-icon {
+        font-size: clamp(18px, 5vw, 23px) !important;
+        line-height: 1 !important;
+    }
+
+    #sidebar .bottom-navigation .tab > span:last-child {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    #chatScreen.chat-screen.show-on-mobile {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: env(safe-area-inset-top, 0px) 0 0 !important;
+        box-sizing: border-box !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+        transform: none !important;
+        background: var(--bg-primary) !important;
+    }
+
+    #chatScreen.chat-screen.show-on-mobile::before {
+        top: env(safe-area-inset-top, 0px) !important;
+        left: 0 !important;
+        right: 0 !important;
+        height: 38px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        padding: 0 18px !important;
+        color: var(--text-primary) !important;
+        background: var(--bg-secondary) !important;
+        border-bottom: 1px solid var(--border) !important;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+        font-size: 16px !important;
+        font-weight: 800 !important;
+        letter-spacing: .16em !important;
+        line-height: 1 !important;
+        text-shadow: none !important;
+        filter: none !important;
+        opacity: 1 !important;
+        z-index: 40 !important;
+        pointer-events: none !important;
+    }
+
+    #chatScreen.chat-screen.show-on-mobile .chat-header {
+        flex: 0 0 auto !important;
+        margin-top: 38px !important;
+        padding-top: 8px !important;
+        background: var(--bg-secondary) !important;
+        filter: none !important;
+    }
+
+    #chatScreen.chat-screen.show-on-mobile .messages-area {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        background: var(--bg-primary) !important;
+    }
+
+    #chatScreen.chat-screen.show-on-mobile .chat-input-area {
+        position: relative !important;
+        inset: auto !important;
+        flex: 0 0 auto !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 7px 8px max(8px, env(safe-area-inset-bottom, 0px)) !important;
+        box-sizing: border-box !important;
+        background: var(--bg-secondary) !important;
     }
 }
 
-/* Very subtle glass is limited to interface surfaces; text remains crisp. */
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    .iceberg-brand,
-    .search-area,
-    .stories-bar,
-    .tabs-container.bottom-navigation,
-    .chat-header,
-    .chat-input-area,
-    .chat-item,
-    .story-card,
-    .contact-item,
-    .group-item,
-    .channel-item,
-    .settings-card {
-        -webkit-backdrop-filter: blur(3px) saturate(110%);
-        backdrop-filter: blur(3px) saturate(110%);
-    }
+/* Light glass affects interface surfaces only; text and icons are never blurred. */
+.iceberg-brand,
+.stories-bar,
+.search-area,
+.tabs-container.bottom-navigation,
+.chat-header,
+.chat-input-area,
+.chat-item,
+.contact-item,
+.group-item,
+.channel-item,
+.settings-card {
+    -webkit-backdrop-filter: blur(3px) saturate(105%);
+    backdrop-filter: blur(3px) saturate(105%);
 }
-
-
-/* iPhone chat: put the brand below the iOS status bar and fill the entire screen. */
-@supports (-webkit-touch-callout: none) {
-    @media (max-width: 600px) and (orientation: portrait) {
-        #chatScreen.chat-screen.show-on-mobile {
-            position: fixed !important;
-            inset: 0 !important;
-            right: 0 !important;
-            bottom: 0 !important;
-            width: 100% !important;
-            height: 100vh !important;
-            height: 100dvh !important;
-            min-height: 0 !important;
-            max-height: none !important;
-            box-sizing: border-box !important;
-            display: flex !important;
-            flex-direction: column !important;
-            overflow: hidden !important;
-            padding-top: env(safe-area-inset-top, 0px) !important;
-            padding-bottom: 0 !important;
-            margin: 0 !important;
-            transform: none !important;
-            transition: none !important;
-            background: var(--bg-primary) !important;
-        }
-
-        #chatScreen.chat-screen.show-on-mobile::before {
-            top: env(safe-area-inset-top, 0px) !important;
-            left: 0 !important;
-            right: 0 !important;
-            height: 38px !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            color: var(--text-primary) !important;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
-            font-size: 16px !important;
-            font-weight: 800 !important;
-            line-height: 1 !important;
-            letter-spacing: .16em !important;
-            text-shadow: none !important;
-            filter: none !important;
-            opacity: 1 !important;
-            -webkit-font-smoothing: antialiased !important;
-            text-rendering: geometricPrecision !important;
-            background: var(--bg-secondary) !important;
-            border-bottom: 1px solid var(--border) !important;
-            z-index: 40 !important;
-            pointer-events: none !important;
-        }
-
-        #chatScreen.chat-screen.show-on-mobile .chat-header {
-            flex: 0 0 auto !important;
-            margin-top: 38px !important;
-            padding-top: 8px !important;
-            filter: none !important;
-            opacity: 1 !important;
-        }
-
-        #chatScreen.chat-screen.show-on-mobile .messages-area {
-            flex: 1 1 0 !important;
-            min-height: 0 !important;
-            height: auto !important;
-            overflow-x: hidden !important;
-            overflow-y: auto !important;
-        }
-
-        #chatScreen.chat-screen.show-on-mobile .chat-input-area {
-            position: relative !important;
-            inset: auto !important;
-            flex: 0 0 auto !important;
-            width: 100% !important;
-            margin: 0 !important;
-            padding: 7px 8px max(8px, env(safe-area-inset-bottom, 0px)) !important;
-            box-sizing: border-box !important;
-            background: var(--bg-secondary) !important;
-        }
-
-        #chatScreen.chat-screen.show-on-mobile .chat-operation-indicator[data-kind="loading"] {
-            display: none !important;
-        }
-    }
-}
-
-/* Keep the actual wordmark crisp; blur is reserved for background surfaces only. */
 .iceberg-brand .iceberg-brand-title,
-#chatScreen.chat-screen.show-on-mobile::before {
+.iceberg-brand button,
+.tabs-container.bottom-navigation .tab,
+.chat-item *,
+.contact-item *,
+.group-item *,
+.channel-item * {
     filter: none !important;
     text-shadow: none !important;
-    opacity: 1 !important;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: geometricPrecision;
+}
+.chat-item .item-subtitle { color: var(--text-secondary); }
+.chat-item .item-name { color: var(--text-primary); }
+.search-input,
+input,
+textarea,
+select {
+    color: var(--text-primary);
+    background-color: var(--bg-surface);
+    border-color: var(--border);
 }
