@@ -10,3 +10,61 @@ export async function sedaUltraDecrypt(payload,key){try{if(typeof payload!=='str
 export function isSedaUltraPayload(v){return typeof v==='string'&&v.startsWith(PREFIX);}
 export function isSedaChatKey(v){return typeof v==='string'&&v.startsWith('SEDAKEY:');}
 export async function createSedaMessageKeyCheck(key,a,b){if(!isSedaChatKey(key))throw Error('Некорректный ключ SEDA');const p=[String(a||''),String(b||'')].sort().join('|'),h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Iceberg SEDA safety number v1|'+p+'|'+key)));return Array.from(h.subarray(0,30),x=>String(x%10)).join('').match(/.{1,5}/g).join(' ');}
+
+
+// SEDA Ultra Attachments Lite v1 — one authenticated AES-256-GCM pass.
+// Text-message SEDA Ultra v1 above remains five-layer and backward compatible.
+const ATTACHMENT_ONCE_INFO = 'Iceberg SEDA Ultra Attachments Lite v1 / AES-256-GCM';
+async function deriveAttachmentOnceKey(key) {
+    if (typeof key !== 'string' || !key.startsWith('SEDAKEY:')) {
+        throw new Error('Некорректный ключ SEDA для вложения');
+    }
+    const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(key)
+    );
+    const master = await crypto.subtle.importKey(
+        'raw', digest, 'HKDF', false, ['deriveKey']
+    );
+    const salt = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode('Iceberg SEDA Ultra Attachments Lite salt v1')
+    );
+    return await crypto.subtle.deriveKey(
+        {
+            name: 'HKDF',
+            hash: 'SHA-256',
+            salt,
+            info: new TextEncoder().encode(ATTACHMENT_ONCE_INFO)
+        },
+        master,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+    );
+}
+
+export async function sedaUltraEncryptBytesOnce(input, key) {
+    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    const aesKey = await deriveAttachmentOnceKey(key);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv, tagLength: 128 },
+        aesKey,
+        bytes
+    );
+    return { version: 1, iv: b64(iv), ciphertext: new Uint8Array(ciphertext) };
+}
+
+export async function sedaUltraDecryptBytesOnce(input, ivText, key) {
+    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+    const iv = un64(ivText);
+    if (iv.length !== 12) throw new Error('Некорректный SEDA IV вложения');
+    const aesKey = await deriveAttachmentOnceKey(key);
+    const plaintext = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv, tagLength: 128 },
+        aesKey,
+        bytes
+    );
+    return new Uint8Array(plaintext);
+}
