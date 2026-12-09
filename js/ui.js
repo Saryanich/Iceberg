@@ -444,6 +444,14 @@ export function setTheme(theme, options = {}) {
     if (!THEMES.includes(theme)) theme = 'dark';
     uiState.currentTheme = theme;
     document.body.className = `theme-${theme}`;
+    document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
+    const themeChrome = {
+        dark: '#0F1A2A',
+        light: '#FFFFFF',
+        rose: '#FFF5F7',
+        blue: '#F0F9FF'
+    };
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeChrome[theme] || themeChrome.dark);
     try { localStorage.setItem('iceberg_theme', theme); } catch {}
 
     // Keep the preference with the Global ID profile so it follows the user
