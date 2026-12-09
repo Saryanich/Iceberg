@@ -2853,6 +2853,7 @@ export async function sendMediaFile(input) {
     const file = input.files && input.files[0];
     input.value = '';
     if (!file || !uiState.currentChatId) return;
+
     const chatContext = {
         chatId: uiState.currentChatId,
         currentChat: uiState.currentChat,
@@ -2861,53 +2862,67 @@ export async function sendMediaFile(input) {
         sedaEnabled: uiState.sedaSessionReady,
         sedaKey: uiState.currentChatKey
     };
+
     if (chatContext.currentChannel && !chatContext.currentChannel.isAdmin) {
         showToast('❌ Только администраторы', 'error');
         return;
     }
-            const isImageFile = file.type.startsWith('image/');
-    const maxOriginalImageSize = MAX_MEDIA_SIZE;
-    if ((!isImageFile && file.size > MAX_MEDIA_SIZE) ||
-        (isImageFile && file.size > maxOriginalImageSize)) {
-        const maxSize = isImageFile ? maxOriginalImageSize : MAX_MEDIA_SIZE;
-        showToast(`Файл слишком большой (макс ${formatBytes(maxSize)})`, 'error');
+
+    const mediaType = file.type.startsWith('image/') ? 'photo'
+        : file.type.startsWith('video/') ? 'video'
+        : file.type.startsWith('audio/') ? 'audio' : 'file';
+
+    if (file.size > MAX_MEDIA_SIZE) {
+        showToast(`Файл слишком большой (макс ${formatBytes(MAX_MEDIA_SIZE)})`, 'error');
         return;
     }
     if (!checkRateLimit(uiState.mediaTimes, RATE_LIMIT.media.count, RATE_LIMIT.media.windowMs)) return;
 
-    const indicator = showOperationIndicator(chatContext.chatId, file.type.startsWith('video/') ? 'Подготовка видео…' : 'Подготовка медиа…');
-    try {
-        updateOperationIndicator(indicator, 'Читаем файл…', formatBytes(file.size));
-        let dataUrl;
-        let mediaType;
+    const preview = mediaType === 'photo' ? '📷 Фото'
+        : mediaType === 'video' ? '🎥 Видео'
+        : mediaType === 'audio' ? '🎵 Аудио' : '📄 ' + file.name;
+    const indicator = showOperationIndicator(
+        chatContext.chatId,
+        mediaType === 'video' ? 'Подготовка видео…' : 'Подготовка медиа…'
+    );
 
-        if (file.type.startsWith('image/')) {
-            dataUrl = await compressImage(file, MAX_MEDIA_SIZE);
-            mediaType = 'photo';
-        } else {
-            dataUrl = await new Promise((res, rej) => {
-                const r = new FileReader();
-                r.onload = e => res(e.target.result);
-                r.onerror = rej;
-                r.readAsDataURL(file);
-            });
-            if (file.type.startsWith('video/')) mediaType = 'video';
-            else if (file.type.startsWith('audio/')) mediaType = 'audio';
-            else mediaType = 'file';
+    let stage = 'чтение файла';
+    try {
+        if (isEncryptedConversation(chatContext)) {
+            // Keep the original File as a Blob. Do not expand a 25 MiB file into a
+            // base64 data URL and then copy it back into a Blob on mobile Safari.
+            stage = 'шифрование SEDA';
+            updateOperationIndicator(indicator, 'Шифруем файл SEDA…', formatBytes(file.size));
+            await uploadEncryptedDirectAttachment(chatContext, file, mediaType, file.name, preview);
+            removeOperationIndicator(indicator);
+            showToast('Вложение отправлено через SEDA Attachments', 'success');
+            return;
         }
 
-        updateOperationIndicator(indicator,'Файл подготовлен','Отправляем…');const preview=mediaType==='photo'?'📷 Фото':mediaType==='video'?'🎥 Видео':mediaType==='audio'?'🎵 Аудио':'📄 '+file.name;if(isEncryptedConversation(chatContext)){await uploadEncryptedDirectAttachment(chatContext,await dataUrlToBlob(dataUrl),mediaType,file.name,preview);removeOperationIndicator(indicator);showToast('Вложение отправлено через SEDA Attachments','success');return;}const mediaToSend=dataUrl;
+        let dataUrl;
+        if (mediaType === 'photo') {
+            dataUrl = await compressImage(file, MAX_MEDIA_SIZE);
+        } else {
+            dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = event => resolve(event.target.result);
+                reader.onerror = () => reject(reader.error || new Error('Не удалось прочитать файл'));
+                reader.onabort = () => reject(new Error('Чтение файла отменено'));
+                reader.readAsDataURL(file);
+            });
+        }
+
         const pendingSyncId = queueDirectChatSync(chatContext, preview);
         const writePromise = addDoc(collection(db, 'messages', chatContext.chatId, 'msgs'), {
             text: '',
             senderId: authState.user.uid,
-            senderName: authState.userData.nickname,
+            senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
             timestamp: serverTimestamp(),
             read: false,
             encrypted: false,
             mediaEncrypted: false,
             type: mediaType,
-            media: mediaToSend,
+            media: dataUrl,
             fileName: file.name,
             fileSize: file.size,
             replyTo: uiState.replyTo || null,
@@ -2915,7 +2930,8 @@ export async function sendMediaFile(input) {
         });
 
         cancelReply();
-        updateOperationIndicator(indicator, 'Файл добавлен в очередь', navigator.onLine ? 'Ожидание подтверждения…' : 'Ожидание сети…');
+        updateOperationIndicator(indicator, 'Файл добавлен в очередь',
+            navigator.onLine ? 'Ожидание подтверждения…' : 'Ожидание сети…');
         if (!navigator.onLine) {
             updateOperationIndicator(indicator, 'Ожидает подключения', 'Отправится при появлении сети');
         }
@@ -2923,19 +2939,19 @@ export async function sendMediaFile(input) {
             const ok = await updateChatLastMessage(preview, chatContext);
             if (ok) removePendingChatSync(pendingSyncId);
             removeOperationIndicator(indicator);
-        }).catch((e) => {
+        }).catch(error => {
             removePendingChatSync(pendingSyncId);
-            console.error('[Media] Не удалось сохранить сообщение:', e);
+            console.error('[Media] Не удалось сохранить сообщение:', error);
             updateOperationIndicator(indicator, 'Файл не отправлен', 'Проверьте соединение и права доступа');
-            showToast('Не удалось отправить файл. Проверьте подключение и права Firestore.', 'error', 4000);
+            showToast('Не удалось отправить файл. Проверьте подключение и права Firestore.', 'error', 5000);
             setTimeout(() => removeOperationIndicator(indicator), 3500);
         });
-    } catch (e) {
-        console.error('sendMediaFile error:', e);
-        updateOperationIndicator(indicator, 'Не удалось подготовить файл', 'Попробуйте ещё раз');
-        showToast('❌ Ошибка отправки', 'error');
-        setTimeout(() => removeOperationIndicator(indicator), 3500);
-        return;
+    } catch (error) {
+        console.error('[Media] Ошибка отправки вложения на этапе "' + stage + '":', error);
+        const detail = String(error?.message || error || 'Неизвестная ошибка').slice(0, 180);
+        updateOperationIndicator(indicator, 'Не удалось отправить файл', detail);
+        showToast('Ошибка отправки: ' + detail, 'error', 7000);
+        setTimeout(() => removeOperationIndicator(indicator), 6000);
     }
 }
 
