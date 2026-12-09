@@ -95,9 +95,6 @@ export async function cacheDelete(store, key) {
     return await tx(store, 'readwrite', s => s.delete(key));
 }
 
-export async function cacheGetAll(store) {
-    return await tx(store, 'readonly', s => s.getAll());
-}
 
 export async function cacheClear(store) {
     return await tx(store, 'readwrite', s => s.clear());
@@ -218,9 +215,6 @@ export async function deleteDeviceIdentity(deviceId) {
     return await cacheDelete(STORES.identityKeys, deviceId);
 }
 
-export async function getAllDeviceIdentities() {
-    return await cacheGetAll(STORES.identityKeys);
-}
 
 export async function getCachedDeviceDirectory(uid) {
     const entry = await cacheGet(STORES.deviceDirectory, uid);
@@ -266,9 +260,6 @@ export async function deleteChatKey(chatId) {
     return await cacheDelete(STORES.chatKeys, chatId);
 }
 
-export async function getAllChatKeys() {
-    return await cacheGetAll(STORES.chatKeys);
-}
 
 // ===================================================================
 // НАСТРОЙКИ
