@@ -1469,7 +1469,7 @@ async function showGroupInfo() {
         const group = { ...snap.data(), id: selected.id };
         uiState.currentGroup = { ...selected, ...group };
         const uid = authState.user.uid;
-        const members = Array.isArray(group.members) ? group.members : [];
+        const members = Array.isArray(group.members) ? group.members : (Array.isArray(group.memberIds) ? group.memberIds.map(memberUid => { const contact = (authState.userData.contacts || []).find(item => item.uid === memberUid); return { uid: memberUid, nickname: contact?.nickname || contact?.globalId || memberUid, globalId: contact?.globalId || '', role: (group.adminIds || []).includes(memberUid) ? 'admin' : 'member' }; }) : []);
         const memberIds = Array.isArray(group.memberIds)
             ? group.memberIds
             : members.map(m => typeof m === 'string' ? m : m?.uid).filter(Boolean);
@@ -1734,7 +1734,7 @@ async function showChannelSettings() {
         const channel = { ...selected, ...snap.data(), id: selected.id };
         const uid = authState.user.uid;
         const admins = Array.isArray(channel.admins) ? channel.admins : [];
-        const members = Array.isArray(channel.members) ? channel.members : [];
+        const members = Array.isArray(channel.members) ? channel.members : (Array.isArray(channel.memberIds) ? channel.memberIds : []);
         const canManage = admins.includes(uid) || channel.createdBy === uid;
         if (!canManage) return showToast('Управление каналом доступно только администраторам', 'error');
 
