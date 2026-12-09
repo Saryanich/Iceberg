@@ -678,9 +678,7 @@ function renderChatItem(chat) {
 
     const sub = document.createElement('div');
     sub.className = 'item-subtitle';
-    sub.textContent = chat.lastMessage
-        ? chat.lastMessage.substring(0, 40)
-        : '🔐 SEDA Ultra';
+    sub.textContent = chat.lastMessage ? chat.lastMessage.substring(0, 40) : '';
 
     info.appendChild(nameRow);
     info.appendChild(sub);
@@ -1804,7 +1802,7 @@ function renderChatHeader() {
             img.alt = 'Аватар группы';
             avEl.appendChild(img);
         } else avEl.textContent = '👥';
-        statusEl.textContent = '🔐 SEDA Ultra • сквозное шифрование';
+        statusEl.textContent = '';
     } else if (ch) {
         nameEl.textContent = ch.name || 'Канал';
         if (ch.avatar) {
@@ -1813,9 +1811,7 @@ function renderChatHeader() {
             img.alt = 'Аватар канала';
             avEl.appendChild(img);
         } else avEl.textContent = '📢';
-        statusEl.textContent = ch.isAdmin
-            ? '👑 Вы администратор'
-            : `📢 ${ch.memberCount || ch.members?.length || 0} подписчиков`;
+        statusEl.textContent = '';
     }
 }
 
@@ -2131,12 +2127,12 @@ async function renderMessage(msg) {
                     isDecrypted = true;
                 }
             } else if (msg.type === 'text') {
-                displayText = '[Это сообщение зашифровано для другого устройства или ключ недоступен]';
+                displayText = '[Сообщение недоступно на этом устройстве]';
             }
             div.classList.add('message-seda');
         } catch (error) {
             console.error('[SEDA offline decrypt]', error);
-            displayText = msg.type === 'text' ? '[Не удалось расшифровать сообщение SEDA]' : '';
+            displayText = msg.type === 'text' ? '[Не удалось открыть сообщение]' : '';
         }
     } else if (!msg.deleted && isEncrypted && msg.text) {
         if (uiState.currentChatKey && isSedaUltraPayload(msg.text)) {
@@ -2147,10 +2143,10 @@ async function renderMessage(msg) {
                 messageKey = uiState.currentChatKey;
                 div.classList.add('message-seda');
             } else {
-                displayText = '[Не удалось расшифровать SEDA Ultra]';
+                displayText = '[Не удалось открыть сообщение]';
             }
         } else {
-            displayText = '[Зашифровано — ожидается ключ SEDA Ultra]';
+            displayText = '[Сообщение недоступно на этом устройстве]';
             div.classList.add('message-seda');
         }
     }
@@ -2238,30 +2234,9 @@ async function renderMessage(msg) {
         div.appendChild(t);
     }
 
-    if (isEncrypted && !isDecrypted) {
-        const btn = document.createElement('button');
-        btn.className = 'seda-decrypt-btn';
-        btn.textContent = '🔐 Ожидается установка SEDA Ultra';
-        btn.disabled = true;
-        div.appendChild(btn);
-    }
-    if (isDecrypted) {
-        const lock = document.createElement('span');
-        lock.style.marginLeft = '4px';
-        lock.title = 'Расшифровано';
-        lock.textContent = '🔓';
-        div.appendChild(lock);
-    }
 
     const reactionNode = createMessageReactions(msg);
     if (reactionNode) div.appendChild(reactionNode);
-
-    if (isEncrypted) {
-        const badge = document.createElement('div');
-        badge.className = 'seda-badge-msg';
-        badge.textContent = '🔐 SEDA Ultra • E2E';
-        div.appendChild(badge);
-    }
 
     const time = document.createElement('div');
     time.className = 'message-time';
@@ -2467,7 +2442,7 @@ export async function sendMessage() {
             reactions: {}
         });
 
-        const safePreview = isEncryptedConversation(chatContext) ? '🔒 Зашифрованное сообщение' : originalText;
+        const safePreview = isEncryptedConversation(chatContext) ? 'Сообщение' : originalText;
         const metadataSynced = await updateChatLastMessage(safePreview, chatContext);
         if (!metadataSynced) {
             showToast('Сообщение отправлено. Обновление списка чатов повторится позже.', 'info', 4000);
@@ -2638,10 +2613,10 @@ export async function sendSticker(sticker) {
         });
         cancelReply();
 
-        const preview = isEncryptedConversation(chatContext) ? '🔒 Зашифрованное сообщение' : sticker;
+        const preview = isEncryptedConversation(chatContext) ? 'Стикер' : sticker;
         await updateChatLastMessage(preview, chatContext);
         if (!navigator.onLine) {
-            showToast('Нет сети — зашифрованный стикер сохранён в локальную очередь', 'info', 4000);
+            showToast('Нет сети — стикер сохранён в очередь', 'info', 4000);
         }
     } catch (error) {
         console.error('[Sticker] Не удалось сохранить стикер:', error);
@@ -2721,7 +2696,7 @@ async function uploadEncryptedDirectAttachment(ctx, blob, type, name, preview) {
     }
 
     if (uiState.currentChatId === ctx.chatId) cancelReply();
-    await updateChatLastMessage(preview || '🔒 Зашифрованное вложение', ctx);
+    await updateChatLastMessage(preview || 'Вложение', ctx);
     if (uiState.currentChatId === ctx.chatId && cryptoVersion === 'SEDA_ULTRA_1') {
         uiState.currentChatKey = key;
     }
@@ -3157,13 +3132,13 @@ export async function startEdit(id, msgData) {
             const payload = isOfflineTextPayload(msgData.text) ? msgData.text : msgData.keyEnvelope;
             const opened = await decryptOfflineMessage(chatId, id, payload, authState.user.uid);
             if (!opened || typeof opened.text !== 'string') {
-                showToast('Не удалось расшифровать сообщение на этом устройстве', 'error', 4000);
+                showToast('Не удалось открыть сообщение', 'error', 4000);
                 return;
             }
             displayText = opened.text;
         } catch (error) {
             console.error('[SEDA edit decrypt]', error);
-            showToast('Не удалось расшифровать сообщение для редактирования', 'error', 4000);
+            showToast('Не удалось открыть сообщение для редактирования', 'error', 4000);
             return;
         }
     } else if (msgData.encrypted) {
@@ -3312,7 +3287,7 @@ export async function forwardMessage(id, msgData) {
                 blob,
                 ['photo', 'video', 'audio', 'file'].includes(message.type) ? message.type : 'file',
                 fileName,
-                '🔒 Пересланное вложение'
+                'Пересланное вложение'
             );
             showToast('✅ Вложение переслано', 'success');
             return;
@@ -3369,7 +3344,7 @@ export async function forwardMessage(id, msgData) {
             forwardedFrom: targetContext.forwardedFrom
         });
 
-        const metadataSynced = await updateChatLastMessage('🔒 Пересланное сообщение', targetContext);
+        const metadataSynced = await updateChatLastMessage('Пересланное сообщение', targetContext);
         showToast(
             metadataSynced
                 ? '✅ Сообщение переслано'
@@ -3503,12 +3478,9 @@ function stopSedaHandshakeWatchers() {
     for (const chatId of [...sedaKeyWaiters.keys()]) resolveSedaKeyWaiters(chatId, null);
 }
 
-function setDirectChatStatus(presenceText = '') {
+function setDirectChatStatus() {
     const status = document.getElementById('chatStatus');
-    if (!status) return;
-    status.dataset.presence = presenceText || '';
-    const security = '🔐 SEDA Ultra • автономное шифрование';
-    status.textContent = [status.dataset.presence, security].filter(Boolean).join(' · ');
+    if (status) status.textContent = '';
 }
 
 function watchSedaInitiatorHandshake(chatId) {
@@ -3560,13 +3532,13 @@ function watchSedaInitiatorHandshake(chatId) {
                 completed: true,
                 expiresAt: null
             });
-            showToast('SEDA Ultra соединение установлено', 'success');
+            
             unsubscribe();
             sedaInitiatorListeners.delete(chatId);
         } catch (error) {
             console.error('[SEDA initiator]', error);
             const code = error?.code ? ' (' + error.code + ')' : '';
-            showToast('Ошибка установки SEDA Ultra: ' + (error?.message || 'неизвестная ошибка') + code, 'error', 6000);
+            showToast('Не удалось установить соединение. Попробуйте ещё раз.', 'error', 5000);
         } finally {
             busy = false;
         }
@@ -3638,7 +3610,7 @@ function watchSedaPeerHandshake(chatId) {
         } catch (error) {
             console.error('[SEDA responder]', error);
             const code = error?.code ? ' (' + error.code + ')' : '';
-            showToast('Ошибка ответа SEDA Ultra: ' + (error?.message || 'неизвестная ошибка') + code, 'error', 6000);
+            showToast('Не удалось обработать ответ. Попробуйте ещё раз.', 'error', 5000);
         } finally {
             busy = false;
         }
@@ -3682,32 +3654,8 @@ function startChatMetaListener(chat) {
         try { uiState.chatMetaUnsub(); } catch {}
         uiState.chatMetaUnsub = null;
     }
-    if (!chat || !chat.uid) return;
-
-    setDirectChatStatus('');
-    // Presence is separate from the private /users document. Keep it visible
-    // without hiding the SEDA connection state in the same line.
-    uiState.chatMetaUnsub = onSnapshot(doc(db, 'presence', chat.uid), snap => {
-        if (uiState.currentChat?.uid !== chat.uid) return;
-        if (!snap.exists()) {
-            setDirectChatStatus(chat.mood || '🔒 Личный чат');
-            return;
-        }
-
-        const data = snap.data();
-        if (data.typing && data.typingUntil > Date.now()) {
-            setDirectChatStatus('печатает…');
-        } else if (data.online) {
-            setDirectChatStatus('в сети');
-        } else if (data.lastSeen) {
-            const time = data.lastSeen.toDate?.();
-            setDirectChatStatus('был(а) ' + (time ? formatTime(time) : 'недавно'));
-        } else {
-            setDirectChatStatus(chat.mood || 'не в сети');
-        }
-    }, error => {
-        console.warn('[Presence] Не удалось загрузить статус собеседника:', error);
-    });
+    const status = document.getElementById('chatStatus');
+    if (status) status.textContent = '';
 }
 
 export async function notifyTyping() {
