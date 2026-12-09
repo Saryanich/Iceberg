@@ -4940,3 +4940,97 @@ body {
         backdrop-filter: blur(3px) saturate(110%);
     }
 }
+
+
+/* iPhone chat: put the brand below the iOS status bar and fill the entire screen. */
+@supports (-webkit-touch-callout: none) {
+    @media (max-width: 600px) and (orientation: portrait) {
+        #chatScreen.chat-screen.show-on-mobile {
+            position: fixed !important;
+            inset: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100% !important;
+            height: 100vh !important;
+            height: 100dvh !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            box-sizing: border-box !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
+            padding-top: env(safe-area-inset-top, 0px) !important;
+            padding-bottom: 0 !important;
+            margin: 0 !important;
+            transform: none !important;
+            transition: none !important;
+            background: var(--bg-primary) !important;
+        }
+
+        #chatScreen.chat-screen.show-on-mobile::before {
+            top: env(safe-area-inset-top, 0px) !important;
+            left: 0 !important;
+            right: 0 !important;
+            height: 38px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            color: var(--text-primary) !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+            font-size: 16px !important;
+            font-weight: 800 !important;
+            line-height: 1 !important;
+            letter-spacing: .16em !important;
+            text-shadow: none !important;
+            filter: none !important;
+            opacity: 1 !important;
+            -webkit-font-smoothing: antialiased !important;
+            text-rendering: geometricPrecision !important;
+            background: var(--bg-secondary) !important;
+            border-bottom: 1px solid var(--border) !important;
+            z-index: 40 !important;
+            pointer-events: none !important;
+        }
+
+        #chatScreen.chat-screen.show-on-mobile .chat-header {
+            flex: 0 0 auto !important;
+            margin-top: 38px !important;
+            padding-top: 8px !important;
+            filter: none !important;
+            opacity: 1 !important;
+        }
+
+        #chatScreen.chat-screen.show-on-mobile .messages-area {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+        }
+
+        #chatScreen.chat-screen.show-on-mobile .chat-input-area {
+            position: relative !important;
+            inset: auto !important;
+            flex: 0 0 auto !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 7px 8px max(8px, env(safe-area-inset-bottom, 0px)) !important;
+            box-sizing: border-box !important;
+            background: var(--bg-secondary) !important;
+        }
+
+        #chatScreen.chat-screen.show-on-mobile .chat-operation-indicator[data-kind="loading"] {
+            display: none !important;
+        }
+    }
+}
+
+/* Keep the actual wordmark crisp; blur is reserved for background surfaces only. */
+.iceberg-brand .iceberg-brand-title,
+#chatScreen.chat-screen.show-on-mobile::before {
+    filter: none !important;
+    text-shadow: none !important;
+    opacity: 1 !important;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+}
