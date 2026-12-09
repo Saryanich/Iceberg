@@ -2038,7 +2038,8 @@ export async function loadMessages() {
 
     revokeMessageObjectUrls(area);
     area.innerHTML = '';
-    const loading = showOperationIndicator(chatId, 'Подключаем чат…', 'loading');
+    // No technical connection/synchronization notices are inserted into the message timeline.
+    const loading = null;
     let cachedMessages = [];
     let hasCache = false;
 
