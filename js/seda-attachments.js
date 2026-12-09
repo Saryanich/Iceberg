@@ -4,7 +4,8 @@
 import {
     sedaUltraEncryptBytesOnce,
     sedaUltraDecryptBytesOnce,
-    sedaUltraDecryptBytes
+    sedaUltraDecryptBytes,
+    sedaUltraDecrypt
 } from './seda-ultra.js';
 
 const TRANSPORT = 'firestore-c2a-lite-v1';
@@ -203,9 +204,9 @@ export async function assembleSedaAttachmentChunks(records, attachment) {
 async function decryptLegacySedaAttachment(input, meta, chatKey) {
     // Backward compatibility with the old Storage-based five-layer attachment format.
     if (meta?.version !== 1) throw new Error('Неверная версия старого вложения');
-    const key = await (await import('./seda-ultra.js')).sedaUltraDecrypt(meta.wrappedKey, chatKey);
+    const key = await sedaUltraDecrypt(meta.wrappedKey, chatKey);
     if (!key?.startsWith('SEDAKEY:')) throw new Error('Не удалось открыть ключ старого файла');
-    const raw = await (await import('./seda-ultra.js')).sedaUltraDecrypt(meta.encryptedMetadata, chatKey);
+    const raw = await sedaUltraDecrypt(meta.encryptedMetadata, chatKey);
     if (!raw) throw new Error('Не удалось открыть метаданные старого файла');
     const details = JSON.parse(raw);
     if (!Array.isArray(details.ivs) || !Array.isArray(details.sizes) ||
