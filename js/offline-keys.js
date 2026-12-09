@@ -336,7 +336,9 @@ export function getLocalSedaRecoveryCode(uid) {
     if (!uid) return null;
     try {
         const value = localStorage.getItem(RECOVERY_STORAGE_PREFIX + uid);
-        return value || null;
+        if (!value) return null;
+        const normalized = normalizeRecoveryCode(value);
+        return normalized.match(/.{1,4}/g)?.join('-').toUpperCase() || null;
     } catch {
         return null;
     }
@@ -457,7 +459,7 @@ export async function updateSedaRecoveryVault(uid, code) {
         chatKeys,
         updatedAt: Date.now()
     }));
-    if (clear.length > 700000) {
+    if (clear.length > 500000) {
         throw new Error('Хранилище SEDA слишком большое для безопасного сохранения в профиле');
     }
 
