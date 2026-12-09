@@ -5359,14 +5359,14 @@ select {
             top: auto !important;
             left: 0 !important;
             right: 0 !important;
-            bottom: 0 !important;
+            bottom: env(safe-area-inset-bottom, 0px) !important;
             width: 100% !important;
-            height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
-            min-height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
-            max-height: none !important;
+            height: 68px !important;
+            min-height: 68px !important;
+            max-height: 68px !important;
             margin: 0 !important;
             padding: 6px max(8px, env(safe-area-inset-right, 0px))
-                env(safe-area-inset-bottom, 0px)
+                6px
                 max(8px, env(safe-area-inset-left, 0px)) !important;
             box-sizing: border-box !important;
             transform: none !important;
@@ -5408,18 +5408,18 @@ select {
     }
 }
 
-/* The animated startup splash had no useful progress information.
-   Keep the real offline/error screen, but never cover the app with shimmer. */
-#loadingScreen,
-#loadingScreen::before,
-#loadingScreen::after,
-#loadingScreen .loading-logo-wrap,
-#loadingScreen .loading-logo-wrap::before,
-#loadingScreen .loading-ring,
-#loadingScreen .loading-title,
-#loadingScreen .loading-subtitle {
+/* Restore the branded loading screen; hide only the useless animated progress strip. */
+#loadingScreen .loading-bar-wrap,
+#loadingScreen .loading-bar,
+#loadingScreen .loading-percent,
+#loadingScreen [id*="loadingBar" i],
+#loadingScreen [id*="loadingPercent" i],
+#loadingScreen [class*="loading-bar" i],
+#loadingScreen [class*="progress-bar" i],
+#loadingScreen [class*="progressbar" i],
+#loadingScreen [class*="loading-progress" i],
+#loadingScreen [id*="progress" i],
+#loadingScreen [class*="progress" i] {
     display: none !important;
     animation: none !important;
-    transition: none !important;
 }
-
