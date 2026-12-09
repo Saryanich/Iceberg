@@ -242,6 +242,25 @@ async function openSedaRecoveryTools() {
 
 window.__icebergRestoreSeda = openSedaRecoveryTools;
 
+function syncIcebergVisualViewport() {
+    const root = document.documentElement;
+    const update = () => {
+        const viewport = window.visualViewport;
+        const height = Math.max(1, Math.round(viewport?.height || window.innerHeight || root.clientHeight));
+        const top = Math.max(0, Math.round(viewport?.offsetTop || 0));
+        root.style.setProperty('--iceberg-vv-height', height + 'px');
+        root.style.setProperty('--iceberg-vv-top', top + 'px');
+    };
+    update();
+    window.addEventListener('resize', update, { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(update, 80), { passive: true });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', update, { passive: true });
+        window.visualViewport.addEventListener('scroll', update, { passive: true });
+    }
+}
+syncIcebergVisualViewport();
+
 function initParticles() {
     // Движущийся canvas-фон отключён: на мобильных устройствах он постоянно
     // расходовал CPU/GPU даже когда пользователь не взаимодействовал с ним.
