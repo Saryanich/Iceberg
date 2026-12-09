@@ -173,11 +173,18 @@ export async function assembleSedaAttachmentChunks(records, attachment) {
     if (attachment?.transport !== TRANSPORT || attachment.version !== 1) {
         throw new Error('Неподдерживаемый формат текстового вложения');
     }
+    if (!Number.isSafeInteger(attachment.chunkCount) || attachment.chunkCount < 1 || attachment.chunkCount > 256) {
+        throw new Error('Некорректное количество фрагментов вложения');
+    }
+    if (!Number.isSafeInteger(attachment.byteLength) || attachment.byteLength < 16 || attachment.byteLength > MAX_ATTACHMENT_BYTES + 8192) {
+        throw new Error('Некорректный размер зашифрованного вложения');
+    }
+    if (attachment.chunkSize !== SEDA_ATTACHMENT_CHUNK_BYTES ||
+        attachment.chunkCount !== Math.ceil(attachment.byteLength / SEDA_ATTACHMENT_CHUNK_BYTES)) {
+        throw new Error('Некорректные параметры разбиения вложения');
+    }
     if (!Array.isArray(records) || records.length !== attachment.chunkCount) {
         throw new Error('Получены не все части вложения');
-    }
-    if (!Number.isSafeInteger(attachment.byteLength) || attachment.byteLength < 16) {
-        throw new Error('Некорректный размер зашифрованного вложения');
     }
 
     const ordered = [...records].sort((a, b) => Number(a.index) - Number(b.index));
@@ -189,6 +196,8 @@ export async function assembleSedaAttachmentChunks(records, attachment) {
             throw new Error('Пропущен или повреждён фрагмент №' + (index + 1));
         }
         const chunk = base64ToBytes(record.data);
+        const expectedLength = Math.min(SEDA_ATTACHMENT_CHUNK_BYTES, output.length - offset);
+        if (chunk.length !== expectedLength) throw new Error('Неверный размер фрагмента №' + (index + 1));
         if (crc32Hex(chunk) !== record.crc32) {
             throw new Error('Контрольная сумма фрагмента №' + (index + 1) + ' не совпадает');
         }
@@ -241,11 +250,15 @@ export async function decryptSedaAttachment(input, meta, chatKey) {
         return await decryptLegacySedaAttachment(input, meta, chatKey);
     }
 
+    if (meta.version !== 1 || meta.algorithm !== 'SEDA_ULTRA_AES_256_GCM_ONCE') {
+        throw new Error('Неподдерживаемая версия SEDA Attachments Lite');
+    }
     const ciphertext = input instanceof Uint8Array ? input : new Uint8Array(input);
     const c2aBytes = await sedaUltraDecryptBytesOnce(ciphertext, meta.iv, chatKey);
     const decoded = decodeC2A(c2aBytes);
     const details = decoded.metadata;
-    if (!Number.isSafeInteger(details.originalSize) || details.originalSize < 0 || details.originalSize > MAX_ATTACHMENT_BYTES) {
+    if (typeof details.name !== 'string' || typeof details.type !== 'string' ||
+        !Number.isSafeInteger(details.originalSize) || details.originalSize < 0 || details.originalSize > MAX_ATTACHMENT_BYTES) {
         throw new Error('Некорректный исходный размер C2A');
     }
     let restoredBytes;
