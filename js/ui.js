@@ -495,6 +495,56 @@ export function renderUserProfile() {
     }
 }
 
+async function getDirectChatDisplayPreview(message, chatId, uid) {
+    if (!message) return '';
+    if (message.deleted) return 'Сообщение удалено';
+
+    const typeLabels = {
+        sticker: 'Стикер',
+        photo: 'Фото',
+        video: 'Видео',
+        audio: 'Голосовое сообщение',
+        file: 'Файл'
+    };
+    if (message.type && typeLabels[message.type] && message.type !== 'sticker') {
+        return typeLabels[message.type];
+    }
+
+    if (message.cryptoVersion === 'SEDA_OFFLINE_1') {
+        try {
+            const payload = isOfflineTextPayload(message.text) ? message.text : message.keyEnvelope;
+            const opened = await decryptOfflineMessage(chatId, message.id, payload, uid);
+            if (typeof opened?.text === 'string' && opened.text.trim()) return opened.text.trim();
+        } catch (error) {
+            console.debug('[Chat preview] Offline message is not available on this device:', error?.code || '');
+        }
+        return typeLabels[message.type] || 'Сообщение';
+    }
+
+    if (message.encrypted === true || message.mediaEncrypted === true || isSedaUltraPayload(message.text)) {
+        if (message.text && isSedaUltraPayload(message.text)) {
+            try {
+                const key = await DB.getChatKey(chatId).catch(() => null);
+                const shared = key?.startsWith('SEDAKEY:') &&
+                    await DB.isChatKeyShared(chatId).catch(() => false);
+                if (shared) {
+                    const opened = await sedaUltraDecrypt(message.text, key);
+                    if (typeof opened === 'string' && opened.trim()) return opened.trim();
+                }
+            } catch (error) {
+                console.debug('[Chat preview] Legacy encrypted message is not available:', error?.code || '');
+            }
+        }
+        return typeLabels[message.type] || 'Сообщение';
+    }
+
+    if (message.type === 'sticker') {
+        return String(message.text || 'Стикер').trim();
+    }
+    const text = String(message.text || '').trim();
+    return text || typeLabels[message.type] || (message.attachmentPending ? 'Отправка вложения…' : 'Вложение');
+}
+
 export async function loadChats(forceRefresh = false) {
     const uid = authState.user?.uid;
     const container = document.getElementById('chatsList');
@@ -591,6 +641,53 @@ export async function loadChats(forceRefresh = false) {
         }
     }
 
+    // Resolve the latest message from the actual thread history. The remote
+    // thread metadata intentionally stores only a safe placeholder for encrypted
+    // chats; decrypted preview text stays in this local render map and is never
+    // written back to Firestore.
+    const localPreviewByUid = new Map();
+    if (navigator.onLine) {
+        for (const chat of chats) {
+            if (!chat?.uid || chat.isGroup || chat.isChannel) continue;
+            const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
+            try {
+                const latestSnapshot = await getDocs(query(
+                    collection(db, 'messages', chatId, 'msgs'),
+                    orderBy('timestamp', 'desc'),
+                    limit(1)
+                ));
+                const latestDoc = latestSnapshot.docs[0];
+                if (!latestDoc) continue;
+
+                const latestMessage = { id: latestDoc.id, ...latestDoc.data() };
+                const latestMillis = toMillis(latestMessage.timestamp);
+                const knownMillis = toMillis(chat.lastMessageTime);
+                if (!knownMillis || !latestMillis || latestMillis >= knownMillis) {
+                    const safePreview = latestMessage.encrypted === true ||
+                        latestMessage.mediaEncrypted === true ||
+                        latestMessage.cryptoVersion === 'SEDA_OFFLINE_1' ||
+                        isSedaUltraPayload(latestMessage.text)
+                        ? (latestMessage.type === 'sticker' ? 'Стикер' : 'Сообщение')
+                        : (latestMessage.text || latestMessage.type || 'Вложение');
+                    if (chat.lastMessage !== safePreview ||
+                        (latestMillis && latestMillis !== knownMillis)) {
+                        chat.lastMessage = safePreview;
+                        didChange = true;
+                    }
+                    if (latestMessage.timestamp) chat.lastMessageTime = latestMessage.timestamp;
+                    if (latestMessage.senderId) chat.unread = latestMessage.senderId !== uid;
+                }
+
+                const displayPreview = await getDirectChatDisplayPreview(latestMessage, chatId, uid);
+                if (displayPreview) localPreviewByUid.set(chat.uid, displayPreview);
+            } catch (error) {
+                // A missing/denied preview must not remove the conversation itself.
+                console.debug('[loadChats] Latest message preview unavailable:', error?.code || '');
+                if (chat.lastMessage) localPreviewByUid.set(chat.uid, chat.lastMessage);
+            }
+        }
+    }
+
     let hideMarkerReadFailed = false;
     if (navigator.onLine) {
         const visibleChats = [];
@@ -662,13 +759,13 @@ export async function loadChats(forceRefresh = false) {
     if (!chats.length) {
         container.innerHTML = '<div class="empty-state">Здесь появятся ваши диалоги</div>';
     } else {
-        for (const chat of chats) container.appendChild(renderChatItem(chat));
+        for (const chat of chats) container.appendChild(renderChatItem(chat, localPreviewByUid.get(chat.uid)));
     }
     if (!hideMarkerReadFailed) await DB.Lists.setChats(uid, chats).catch(() => {});
     await loadGroups();
 }
 
-function renderChatItem(chat) {
+function renderChatItem(chat, displayPreview = '') {
     const div = document.createElement('div');
     div.className = `chat-item ${chat.unread ? 'unread' : ''}`;
 
@@ -702,7 +799,8 @@ function renderChatItem(chat) {
 
     const sub = document.createElement('div');
     sub.className = 'item-subtitle';
-    sub.textContent = chat.lastMessage ? chat.lastMessage.substring(0, 64) : 'Нет сообщений';
+    const previewText = String(displayPreview || chat.lastMessage || '').trim();
+    sub.textContent = previewText ? previewText.substring(0, 64) : 'Нет сообщений';
 
     const meta = document.createElement('div');
     meta.className = 'chat-item-meta';
@@ -2488,10 +2586,7 @@ export async function sendMessage() {
         });
 
         const safePreview = isEncryptedConversation(chatContext) ? 'Сообщение' : originalText;
-        const metadataSynced = await updateChatLastMessage(safePreview, chatContext);
-        if (!metadataSynced) {
-            showToast('Сообщение отправлено. Обновление списка чатов повторится позже.', 'info', 4000);
-        }
+        await updateChatLastMessage(safePreview, chatContext);
     } catch (error) {
         if (optimisticNode?.isConnected) {
             revokeMessageObjectUrls(optimisticNode);
