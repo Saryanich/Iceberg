@@ -1025,6 +1025,10 @@ function bindUIEvents() {
 
     document.querySelector('.back-btn').onclick = closeChat;
     document.getElementById('clearChatBtn').onclick = clearCurrentChat;
+    document.getElementById('chatManageBtn')?.addEventListener('click', () => {
+        if (uiState.currentGroup) showGroupInfo();
+        else if (uiState.currentChannel) showChannelSettings();
+    });
     document.getElementById('deleteChatBtn').onclick = deleteCurrentChat;
 
     document.getElementById('chatSend').onclick = sendMessage;
@@ -1722,7 +1726,7 @@ async function showChannelSettings() {
     const selected = uiState.currentChannel;
     if (!selected?.id) return;
     try {
-        const { doc, getDoc, updateDoc, serverTimestamp } =
+        const { doc, getDoc, updateDoc, deleteDoc, serverTimestamp } =
             await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
         const { db } = await import('./config.js');
         const snap = await getDoc(doc(db, 'channels', selected.id));
@@ -1894,6 +1898,31 @@ async function showChannelSettings() {
             addRow.append(select, add);
             body.appendChild(addRow);
         }
+        const deleteChannel = document.createElement('button');
+        deleteChannel.type = 'button';
+        deleteChannel.className = 'btn btn-danger fullwidth-btn';
+        deleteChannel.style.marginTop = '14px';
+        deleteChannel.textContent = 'Удалить канал';
+        deleteChannel.onclick = async () => {
+            if (!confirm('Удалить канал «' + (channel.name || 'Без названия') + '»? Это действие нельзя отменить.')) return;
+            try {
+                await deleteDoc(doc(db, 'messages', 'channel_' + channel.id)).catch(() => {});
+                await deleteDoc(doc(db, 'channels', channel.id));
+                const nextChannels = (authState.userData.channels || []).filter(item => item.id !== channel.id);
+                authState.userData.channels = nextChannels;
+                await updateDoc(doc(db, 'users', uid), { channels: nextChannels });
+                await DB.Lists.setChannels(uid, nextChannels);
+                modal.classList.remove('active');
+                uiState.currentChannel = null;
+                closeChat();
+                await loadChannels();
+                showToast('Канал удалён', 'success');
+            } catch (err) {
+                console.error('[Channel delete] Failed:', err);
+                showToast('Не удалось удалить канал. Проверьте права Firestore.', 'error');
+            }
+        };
+        body.appendChild(deleteChannel);
         modal.classList.add('active');
     } catch (err) {
         console.error('[Channel settings] Failed to load:', err);
