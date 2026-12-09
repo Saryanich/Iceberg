@@ -1872,6 +1872,8 @@ export async function selectGroup(group) {
     }
 
     uiState.currentGroup = freshGroup;
+    const chatManageBtn = document.getElementById('chatManageBtn');
+    if (chatManageBtn) chatManageBtn.style.display = 'inline-flex';
     uiState.currentChat = null;
     uiState.currentChannel = null;
     uiState.currentChatId = `group_${freshGroup.id}`;
