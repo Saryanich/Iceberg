@@ -3010,7 +3010,7 @@ export async function sendMediaFile(input) {
             if (mediaType === 'photo') {
                 updateOperationIndicator(indicator, 'Сжимаем фотографию…', formatBytes(file.size));
                 attachmentBlob = await compressImageBlob(file, 3 * 1024 * 1024);
-                attachmentName = attachmentName.replace(/\\.(heic|heif|png|webp|jpe?g)$/i, '') + '.jpg';
+                attachmentName = attachmentName.replace(/\.(heic|heif|png|webp|jpe?g)$/i, '') + '.jpg';
             }
             stage = 'упаковка C2A и шифрование SEDA';
             updateOperationIndicator(indicator, 'Упаковка C2A и шифрование SEDA…', formatBytes(attachmentBlob.size));
