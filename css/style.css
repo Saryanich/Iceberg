@@ -5005,3 +5005,197 @@ body {
         margin-bottom: 0 !important;
     }
 }
+
+
+/* ===== Mobile layout and modal repair ===== */
+@media (max-width: 768px) {
+    #messengerApp.messenger-container {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        max-height: 100dvh;
+        overflow: hidden;
+    }
+
+    #sidebar.sidebar {
+        display: flex !important;
+        flex: 1 1 100%;
+        flex-direction: column !important;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+        padding: 0;
+        background: #0b1824;
+    }
+
+    #sidebar .iceberg-brand,
+    #sidebar .stories-bar,
+    #sidebar .search-area {
+        flex: 0 0 auto;
+    }
+
+    #sidebar .tab-content {
+        order: 4;
+        display: flex;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: auto !important;
+        overflow: hidden;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    #sidebar .tab-content > .tab-pane.active {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-height: 0;
+        width: 100%;
+        overflow: hidden;
+    }
+
+    #sidebar .chats-list,
+    #sidebar .channels-list,
+    #sidebar .groups-list,
+    #sidebar .contacts-list {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        padding-bottom: 12px;
+    }
+
+    #sidebar .tabs-container.bottom-navigation {
+        order: 5;
+        position: relative !important;
+        inset: auto !important;
+        display: flex;
+        flex: 0 0 auto !important;
+        width: 100%;
+        height: auto !important;
+        min-height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 5px 5px max(5px, env(safe-area-inset-bottom, 0px)) !important;
+        background: #f8fbff !important;
+        border: 0 !important;
+        border-top: 1px solid #dce5ef !important;
+        border-radius: 0 !important;
+        box-shadow: 0 -5px 18px rgba(0,0,0,.12) !important;
+        z-index: 5;
+    }
+
+    #sidebar .tabs-container.bottom-navigation .tab {
+        flex: 1 1 20%;
+        min-width: 0;
+        min-height: 56px;
+        color: #64758a;
+    }
+
+    #sidebar .tabs-container.bottom-navigation .tab.active {
+        color: #347ff0;
+    }
+
+    #sidebar .footer-bar { display: none !important; }
+}
+
+/* Profile and other dialogs must be opaque, centered and independently scrollable. */
+.modal-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 20000 !important;
+    display: none;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px)) !important;
+    overflow-y: auto !important;
+    background: rgba(2, 8, 15, .78) !important;
+    -webkit-backdrop-filter: blur(7px) !important;
+    backdrop-filter: blur(7px) !important;
+}
+
+.modal-overlay.active,
+.modal-overlay[style*="display: flex"],
+.modal-overlay[style*="display:flex"] {
+    display: flex !important;
+}
+
+.modal-overlay > .modal-content,
+#profileModal > .modal-content {
+    position: relative !important;
+    flex: 0 1 auto !important;
+    width: min(100%, 440px) !important;
+    max-width: 440px !important;
+    max-height: min(88vh, 820px) !important;
+    max-height: min(88dvh, 820px) !important;
+    margin: auto !important;
+    padding: 22px !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    background: #101d27 !important;
+    color: #f3f8fc !important;
+    border: 1px solid rgba(170, 205, 225, .22) !important;
+    border-radius: 24px !important;
+    box-shadow: 0 24px 70px rgba(0,0,0,.55) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    opacity: 1 !important;
+}
+
+#profileModal .modal-header {
+    position: sticky;
+    top: -22px;
+    z-index: 3;
+    margin: -22px -22px 18px;
+    padding: 18px 22px 14px;
+    background: #101d27;
+    border-bottom: 1px solid rgba(170,205,225,.12);
+}
+
+#profileModal .modal-header h3,
+#profileModal .form-label {
+    color: #e8f4fb !important;
+}
+
+#profileModal .profile-avatar-wrap {
+    margin: 8px auto 22px;
+}
+
+#profileModal input:not([type="file"]) {
+    min-height: 56px;
+    background: #09131b !important;
+    color: #f4fbff !important;
+    border: 1px solid #263b49 !important;
+    border-radius: 17px !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+#profileModal .btn {
+    min-height: 54px;
+    margin-top: 8px;
+    border-radius: 16px;
+}
+
+@media (max-width: 600px) {
+    #profileModal {
+        align-items: center !important;
+        padding: max(12px, env(safe-area-inset-top, 0px)) 12px max(12px, env(safe-area-inset-bottom, 0px)) !important;
+    }
+    #profileModal > .modal-content {
+        width: 100% !important;
+        max-height: 86dvh !important;
+        padding: 18px !important;
+        border-radius: 22px !important;
+    }
+    #profileModal .modal-header {
+        top: -18px;
+        margin: -18px -18px 16px;
+        padding: 15px 18px 13px;
+    }
+}
