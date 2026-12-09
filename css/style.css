@@ -5444,50 +5444,126 @@ select {
     animation-play-state: running;
 }
 
-/* Keep the bottom navigation visibly above the iPhone home-indicator area. */
-@supports (-webkit-touch-callout: none) {
-    @media (max-width: 768px) and (orientation: portrait) {
-        #sidebar .tabs-container.bottom-navigation {
-            bottom: calc(env(safe-area-inset-bottom, 0px) + 20px) !important;
-        }
-        #sidebar .tab-content {
-            padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
-        }
-    }
-}
-
-/* Extend the complete iPhone page layer, not just its inner app container. */
+/* iPhone layout: keep the app inside the real viewport and anchor navigation
+   to the sidebar. Avoid extending the document below the screen or fixed
+   descendants being clipped by overflow-hidden ancestors. */
 @supports (-webkit-touch-callout: none) {
     @media (max-width: 768px) and (orientation: portrait) {
         html,
         body {
             position: fixed !important;
-            top: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            bottom: -120px !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden !important;
+            background: var(--bg-secondary) !important;
+        }
+
+        .app-container {
+            position: fixed !important;
+            inset: 0 !important;
             width: 100% !important;
             height: auto !important;
             min-height: 0 !important;
             max-height: none !important;
             margin: 0 !important;
             padding: 0 !important;
-            overflow: visible !important;
+            overflow: hidden !important;
             background: var(--bg-secondary) !important;
         }
 
-        .app-container {
-            position: absolute !important;
-            top: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            bottom: 0 !important;
+        #messengerApp.messenger-container {
+            position: fixed !important;
+            inset: 0 !important;
             width: 100% !important;
             height: auto !important;
             min-height: 0 !important;
             max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
             overflow: hidden !important;
             background: var(--bg-secondary) !important;
+        }
+
+        #sidebar.sidebar {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: auto !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            box-sizing: border-box !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
+            background: var(--bg-secondary) !important;
+        }
+
+        #sidebar .tabs-container.bottom-navigation {
+            position: absolute !important;
+            top: auto !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100% !important;
+            height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+            min-height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+            max-height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+            margin: 0 !important;
+            padding: 6px max(8px, env(safe-area-inset-right, 0px))
+                env(safe-area-inset-bottom, 0px)
+                max(8px, env(safe-area-inset-left, 0px)) !important;
+            box-sizing: border-box !important;
+            display: grid !important;
+            grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+            gap: 3px !important;
+            transform: none !important;
+            z-index: 10000 !important;
+            background: var(--bg-secondary) !important;
+            border-top: 1px solid var(--border) !important;
+            border-bottom: 0 !important;
+        }
+
+        #sidebar .bottom-navigation .tab {
+            min-width: 0 !important;
+            min-height: 54px !important;
+            height: 54px !important;
+        }
+
+        #sidebar .tab-content {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 0 calc(88px + env(safe-area-inset-bottom, 0px)) !important;
+            box-sizing: border-box !important;
+            overflow: hidden !important;
+            background: var(--bg-primary) !important;
+        }
+
+        #sidebar .tab-pane,
+        #sidebar .tab-pane.active {
+            min-height: 0 !important;
+            max-height: none !important;
+            overflow: hidden !important;
+        }
+
+        #sidebar .chats-list,
+        #sidebar .channels-list,
+        #sidebar .groups-list,
+        #sidebar .contacts-list {
+            min-height: 0 !important;
+            max-height: none !important;
+            padding-bottom: 0 !important;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch;
         }
     }
 }
