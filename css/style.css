@@ -5292,3 +5292,134 @@ select {
     }
 }
 
+/* Final standalone iPhone layout: size the app to screen.height (set by app.js),
+   not the smaller visual viewport that ends above the home-indicator area. */
+@supports (-webkit-touch-callout: none) {
+    @media (max-width: 768px) and (orientation: portrait) {
+        html,
+        body {
+            position: static !important;
+            inset: auto !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden !important;
+            background: var(--bg-secondary) !important;
+        }
+
+        .app-container {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: auto !important;
+            width: 100% !important;
+            height: var(--iceberg-app-height, 100dvh) !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden !important;
+            background: var(--bg-secondary) !important;
+        }
+
+        #messengerApp.messenger-container {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden !important;
+            background: var(--bg-secondary) !important;
+        }
+
+        #sidebar.sidebar {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
+            background: var(--bg-secondary) !important;
+        }
+
+        #sidebar .tabs-container.bottom-navigation {
+            position: absolute !important;
+            top: auto !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            width: 100% !important;
+            height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+            min-height: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 6px max(8px, env(safe-area-inset-right, 0px))
+                env(safe-area-inset-bottom, 0px)
+                max(8px, env(safe-area-inset-left, 0px)) !important;
+            box-sizing: border-box !important;
+            transform: none !important;
+            z-index: 10000 !important;
+            background: var(--bg-secondary) !important;
+            border-top: 1px solid var(--border) !important;
+            border-bottom: 0 !important;
+        }
+
+        #sidebar .tab-content {
+            flex: 1 1 0 !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 0 calc(68px + env(safe-area-inset-bottom, 0px)) !important;
+            box-sizing: border-box !important;
+            overflow: hidden !important;
+            background: var(--bg-primary) !important;
+        }
+
+        #sidebar .tab-pane,
+        #sidebar .tab-pane.active {
+            min-height: 0 !important;
+            max-height: none !important;
+            overflow: hidden !important;
+        }
+
+        #sidebar .chats-list,
+        #sidebar .channels-list,
+        #sidebar .groups-list,
+        #sidebar .contacts-list {
+            min-height: 0 !important;
+            max-height: none !important;
+            padding-bottom: 0 !important;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            -webkit-overflow-scrolling: touch;
+        }
+    }
+}
+
+/* The animated startup splash had no useful progress information.
+   Keep the real offline/error screen, but never cover the app with shimmer. */
+#loadingScreen,
+#loadingScreen::before,
+#loadingScreen::after,
+#loadingScreen .loading-logo-wrap,
+#loadingScreen .loading-logo-wrap::before,
+#loadingScreen .loading-ring,
+#loadingScreen .loading-title,
+#loadingScreen .loading-subtitle {
+    display: none !important;
+    animation: none !important;
+    transition: none !important;
+}
+
