@@ -2856,7 +2856,7 @@ async function uploadEncryptedDirectAttachment(ctx, blob, type, name, preview, o
         // C2A + SEDA ciphertext is split into Base64 text chunks. No Firebase Storage
         // request is made; each Firestore document stays comfortably below 1 MiB.
         const total = encryptedFile.chunks.length;
-        const BATCH_SIZE = 400;
+        const BATCH_SIZE = 20;
         for (let offset = 0; offset < total; offset += BATCH_SIZE) {
             const batch = writeBatch(db);
             const current = encryptedFile.chunks.slice(offset, offset + BATCH_SIZE);
