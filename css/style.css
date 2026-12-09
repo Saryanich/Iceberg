@@ -4985,6 +4985,16 @@ body.theme-blue { color-scheme: light; }
 
     #sidebar .footer-bar { display: none !important; }
 
+    #sidebar .iceberg-brand,
+    #sidebar .stories-bar,
+    #sidebar .search-area,
+    #chatScreen.chat-screen.show-on-mobile .chat-header,
+    #chatScreen.chat-screen.show-on-mobile .chat-input-area {
+        background: color-mix(in srgb, var(--bg-secondary) 94%, transparent) !important;
+        -webkit-backdrop-filter: blur(3px) saturate(105%);
+        backdrop-filter: blur(3px) saturate(105%);
+    }
+
     #sidebar .tabs-container.bottom-navigation {
         position: absolute !important;
         z-index: 40 !important;
