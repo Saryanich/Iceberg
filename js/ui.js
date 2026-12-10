@@ -1983,6 +1983,10 @@ function renderChatHeader() {
     const g = uiState.currentGroup;
     const ch = uiState.currentChannel;
 
+    // The management gear belongs only to group/channel conversations.
+    const chatManageBtn = document.getElementById('chatManageBtn');
+    if (chatManageBtn) chatManageBtn.style.display = (g || ch) ? 'inline-flex' : 'none';
+
     const nameEl = document.getElementById('chatName');
     const avEl = document.getElementById('chatAvatar');
     const statusEl = document.getElementById('chatStatus');
