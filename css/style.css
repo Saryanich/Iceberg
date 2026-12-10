@@ -5370,3 +5370,7 @@ select {
         }
     }
 }
+
+
+/* Keep the group/channel management control fully hidden in direct chats. */
+#chatManageBtn[hidden] { display: none !important; }
