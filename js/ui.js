@@ -1985,7 +1985,12 @@ function renderChatHeader() {
 
     // The management gear belongs only to group/channel conversations.
     const chatManageBtn = document.getElementById('chatManageBtn');
-    if (chatManageBtn) chatManageBtn.style.display = (g || ch) ? 'inline-flex' : 'none';
+    const canManageConversation = !c && (!!g || !!ch);
+    if (chatManageBtn) {
+        chatManageBtn.hidden = !canManageConversation;
+        chatManageBtn.style.display = canManageConversation ? 'inline-flex' : 'none';
+        chatManageBtn.setAttribute('aria-hidden', canManageConversation ? 'false' : 'true');
+    }
 
     const nameEl = document.getElementById('chatName');
     const avEl = document.getElementById('chatAvatar');
@@ -2314,7 +2319,12 @@ async function markIncomingRead(msgs, chatId) {
                 updated++;
             }
         }
-        if (updated > 0) await batch.commit();
+        if (updated > 0) {
+            await batch.commit();
+            // Refresh the conversation list only after Firestore confirms the read marks.
+            // Otherwise loadChats() can immediately re-count the same unread documents.
+            if (typeof loadChats === 'function') await loadChats();
+        }
     } catch (err) {
         console.warn('[Messages] Не удалось отметить сообщения прочитанными:', err);
     }
