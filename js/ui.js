@@ -794,14 +794,16 @@ export async function loadChats(forceRefresh = false) {
             if (!chat?.uid || chat.isGroup || chat.isChannel) continue;
             try {
                 const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
-                const unreadQuery = query(
+                const recentMessagesQuery = query(
                     collection(db, 'messages', chatId, 'msgs'),
-                    where('senderId', '==', chat.uid),
-                    where('read', '==', false),
-                    limit(100)
+                    orderBy('timestamp', 'desc'),
+                    limit(200)
                 );
-                const unreadSnapshot = await getDocs(unreadQuery);
-                chat.unreadCount = unreadSnapshot.size;
+                const recentMessagesSnapshot = await getDocs(recentMessagesQuery);
+                chat.unreadCount = recentMessagesSnapshot.docs.reduce((count, messageDoc) => {
+                    const message = messageDoc.data();
+                    return count + (message.senderId === chat.uid && message.read !== true ? 1 : 0);
+                }, 0);
                 chat.unread = chat.unreadCount > 0;
             } catch (error) {
                 chat.unreadCount = Number(chat.unreadCount || 0);
@@ -1824,8 +1826,6 @@ export async function selectChat(chat) {
     uiState.currentChat = chat;
     uiState.currentGroup = null;
     uiState.currentChannel = null;
-    const chatManageBtn = document.getElementById('chatManageBtn');
-    if (chatManageBtn) chatManageBtn.style.display = 'none';
 
     uiState.currentChatId='sedaultra_'+[authState.user.uid,chat.uid].sort().join('_');const cachedKey=await DB.getChatKey(uiState.currentChatId);const keyReady=cachedKey?.startsWith('SEDAKEY:')&&await DB.isChatKeyShared(uiState.currentChatId);uiState.currentChatKey=keyReady?cachedKey:null;uiState.sedaSessionReady=!!keyReady;renderChatHeader();try{await ensureMessageThread(uiState.currentChatId,{kind:'direct',participants:[chat.uid]});}catch(err){console.error('[Messages] Thread setup:',err);showToast('Не удалось подготовить историю чата. Проверьте права Firestore.','error',4000);}// Offline device-key envelopes do not require a live chat handshake.
     document.getElementById('chatInputArea').style.display = 'flex';
@@ -1872,8 +1872,6 @@ export async function selectGroup(group) {
     }
 
     uiState.currentGroup = freshGroup;
-    const chatManageBtn = document.getElementById('chatManageBtn');
-    if (chatManageBtn) chatManageBtn.style.display = 'inline-flex';
     uiState.currentChat = null;
     uiState.currentChannel = null;
     uiState.currentChatId = `group_${freshGroup.id}`;
@@ -1930,8 +1928,6 @@ export async function selectChannel(channel) {
     }
 
     uiState.currentChannel = freshChannel;
-    const chatManageBtn = document.getElementById('chatManageBtn');
-    if (chatManageBtn) chatManageBtn.style.display = 'inline-flex';
     uiState.currentChat = null;
     uiState.currentGroup = null;
     uiState.currentChatId = `channel_${freshChannel.id}`;
@@ -1982,15 +1978,6 @@ function renderChatHeader() {
     const c = uiState.currentChat;
     const g = uiState.currentGroup;
     const ch = uiState.currentChannel;
-
-    // The management gear belongs only to group/channel conversations.
-    const chatManageBtn = document.getElementById('chatManageBtn');
-    const canManageConversation = !c && (!!g || !!ch);
-    if (chatManageBtn) {
-        chatManageBtn.hidden = !canManageConversation;
-        chatManageBtn.style.display = canManageConversation ? 'inline-flex' : 'none';
-        chatManageBtn.setAttribute('aria-hidden', canManageConversation ? 'false' : 'true');
-    }
 
     const nameEl = document.getElementById('chatName');
     const avEl = document.getElementById('chatAvatar');
@@ -2312,7 +2299,7 @@ async function markIncomingRead(msgs, chatId) {
         const batch = writeBatch(db);
         let updated = 0;
         for (const m of msgs) {
-            if (m.senderId !== authState.user.uid && !m.read) {
+            if (m.senderId !== authState.user.uid && m.read !== true) {
                 batch.update(doc(db, 'messages', chatId, 'msgs', m.id), {
                     read: true, readAt: Date.now()
                 });
