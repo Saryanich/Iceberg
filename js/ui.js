@@ -802,7 +802,7 @@ export async function loadChats(forceRefresh = false) {
                 const recentMessagesSnapshot = await getDocs(recentMessagesQuery);
                 chat.unreadCount = recentMessagesSnapshot.docs.reduce((count, messageDoc) => {
                     const message = messageDoc.data();
-                    return count + (message.senderId === chat.uid && message.read !== true ? 1 : 0);
+                    return count + (message.senderId !== uid && message.read !== true ? 1 : 0);
                 }, 0);
                 chat.unread = chat.unreadCount > 0;
             } catch (error) {
