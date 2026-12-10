@@ -1025,10 +1025,6 @@ function bindUIEvents() {
 
     document.querySelector('.back-btn').onclick = closeChat;
     document.getElementById('clearChatBtn').onclick = clearCurrentChat;
-    document.getElementById('chatManageBtn')?.addEventListener('click', () => {
-        if (uiState.currentGroup) showGroupInfo();
-        else if (uiState.currentChannel) showChannelSettings();
-    });
     document.getElementById('deleteChatBtn').onclick = deleteCurrentChat;
 
     document.getElementById('chatSend').onclick = sendMessage;
