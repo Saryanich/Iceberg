@@ -449,7 +449,9 @@ export async function refreshUserDataFromServer(uid = authState.user?.uid) {
     authState.userData = data;
     authState.restoredFromCache = false;
     saveAuthCache(uid, data);
-    window.dispatchEvent(new CustomEvent('iceberg:user-data-updated', { detail: { data } }));
+    // bootMessenger() owns the initial list loading sequence. Do not emit
+    // iceberg:user-data-updated here: the global listener would start a second
+    // parallel set of Firestore reads before bootMessenger() loads the lists.
     return data;
 }
 
