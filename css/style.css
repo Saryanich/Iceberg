@@ -4068,8 +4068,9 @@ html.iceberg-lite .bottom-navigation {
     }
 }
 
-/* Диагностическая кнопка и её панель удалены из интерфейса. */
-#icebergDiagnosticsButton, #icebergDiagnosticsPanel { display: none !important; }
+/* Диагностика доступна через компактную плавающую кнопку. */
+#icebergDiagnosticsButton { display: grid; }
+
 
 
 /* Chat UI refresh — compact, balanced and touch-friendly on phones. */
