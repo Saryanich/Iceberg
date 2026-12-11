@@ -4,7 +4,11 @@
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, browserLocalPersistence, setPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getFirestore, enableMultiTabIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import {
+    initializeFirestore,
+    persistentLocalCache,
+    persistentMultipleTabManager
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getMessaging, isSupported as fcmIsSupported } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
 import { getStorage } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
@@ -24,16 +28,15 @@ export const VAPID_KEY = "BEnmpa3bvi8ihRD7Vbaame6WVnbApKK-r8Yldae15gv_G5onvwaZo5
 // ---- Инициализация ----
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
-// Сохраняем очередь Firestore и локальный снимок сообщений между перезапусками.
-// На браузерах/вкладках, где persistence недоступен, мессенджер продолжит работать в памяти.
-enableMultiTabIndexedDbPersistence(db).catch((err) => {
-    if (err?.code !== 'failed-precondition' && err?.code !== 'unimplemented') {
-        console.warn('[Firestore] Не удалось включить многовкладочный офлайн-кэш:', err);
-    } else {
-        console.info('[Firestore] Многовкладочный офлайн-кэш недоступен в этой среде:', err.code);
-    }
+
+// PersistentLocalCache replaces the deprecated enableMultiTabIndexedDbPersistence().
+// The multiple-tab manager preserves shared IndexedDB cache behavior between tabs.
+export const db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+    })
 });
+
 export const storage = getStorage(app);
 
 // ---- Персистентность авторизации (автовход) ----
