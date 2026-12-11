@@ -269,11 +269,16 @@ export async function cleanupPush() {
 
     const uid = currentTokenUid;
     const token = currentToken;
-    if (uid && token && auth.currentUser?.uid === uid) {
-        await removeTokenFromFirestore(uid, token);
-    }
     currentToken = null;
     currentTokenUid = null;
+
+    // Token removal is optional cleanup; do not let a blocked Firestore write
+    // prevent Firebase Auth sign-out or local session reset.
+    if (uid && token && auth.currentUser?.uid === uid) {
+        removeTokenFromFirestore(uid, token).catch(error =>
+            console.warn('[Push] Не удалось удалить токен:', error?.code || error)
+        );
+    }
 }
 
 // ===================================================================
