@@ -29,11 +29,27 @@ function memberUids(data, fields, senderUid) {
   return [...found];
 }
 
-async function getRecipientUids(thread, senderUid) {
-  if (thread.kind === 'direct' || thread.kind === 'seda') {
-    const participants = Array.isArray(thread.participants) ? thread.participants : [];
-    if (participants.length !== 2 || !participants.includes(senderUid)) return [];
-    return participants.filter(uid => uid !== senderUid);
+async function getRecipientUids(thread, senderUid, chatId) {
+  // Current direct-chat IDs contain both Firebase UIDs. Use this as a safe
+  // compatibility fallback for older thread documents with incomplete metadata.
+  const isDirectChat = String(chatId || '').startsWith('sedaultra_')
+    || thread.kind === 'direct'
+    || thread.kind === 'seda';
+  if (isDirectChat) {
+    const participants = Array.isArray(thread.participants)
+      ? thread.participants.filter(uid => typeof uid === 'string' && uid)
+      : [];
+    if (participants.length === 2 && participants.includes(senderUid)) {
+      return participants.filter(uid => uid !== senderUid);
+    }
+
+    const idParts = String(chatId || '').startsWith('sedaultra_')
+      ? String(chatId).slice('sedaultra_'.length).split('_')
+      : [];
+    if (idParts.length === 2 && idParts.includes(senderUid)) {
+      return idParts.filter(uid => uid !== senderUid);
+    }
+    return [];
   }
 
   if (thread.kind === 'group' && thread.resourceId) {
@@ -192,7 +208,7 @@ exports.notifyIcebergMessage = onDocumentWritten(
       return;
     }
 
-    const recipients = await getRecipientUids(threadSnap.data() || {}, senderUid);
+    const recipients = await getRecipientUids(threadSnap.data() || {}, senderUid, chatId);
     if (!recipients.length) {
       logger.warn('No valid recipients for message', { chatId, messageId });
       return;
