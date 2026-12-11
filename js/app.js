@@ -355,8 +355,6 @@ async function bootMessenger(user, userData) {
         if ('Notification' in window && Notification.permission === 'granted') {
             setTimeout(() => refreshTokenForUser(user.uid).catch(() => {}), 500);
         }
-        updatePushSettingsUI();
-
         localStorage.setItem('iceberg_authenticated', 'true');
         return true;
     } catch (error) {
@@ -878,6 +876,7 @@ function bindUIEvents() {
 
     const openSettings = () => {
         document.getElementById('settingsModal').classList.add('active');
+        updatePushSettingsUI();
 
         const ad = document.getElementById('autoDeleteValue');
         if (ad) {
