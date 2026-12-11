@@ -128,7 +128,7 @@ let offlineRetryInProgress = false;
 
 function isConnectionFailure(error) {
     const message = String(error?.message || error || '').toLowerCase();
-    return !navigator.onLine || /network|offline|timeout|timed out|unavailable|deadline-exceeded|failed to fetch|fetch failed|connection/.test(message);
+    return !navigator.onLine || /network|offline|timeout|timed out|unavailable|deadline-exceeded|failed to fetch|fetch failed|connection|permission-denied|missing or insufficient permissions|unauthenticated/.test(message);
 }
 
 function showOfflineScreen(message = 'Ошибка подключения к серверу, попробуйте позже или проверьте подключение к интернету.') {
@@ -2043,7 +2043,9 @@ async function waitForFirebaseAuthAndRoute() {
                             if (String(msg || '').includes('Подтвердите электронную почту')) {
                                 redirectToGlobalIdLogin();
                             } else if (isConnectionFailure(msg)) {
-                                showOfflineScreen(msg || 'Не удалось связаться с сервисами Айсберга. Проверьте интернет и попробуйте снова.');
+                                showOfflineScreen(/permission-denied|missing or insufficient permissions/i.test(String(msg || ''))
+                            ? 'Сервер Айсберга отклонил доступ к данным. Проверьте правила Firestore и нажмите «Повторить».'
+                            : (msg || 'Не удалось связаться с сервисами Айсберга. Проверьте интернет и попробуйте снова.'));
                             } else {
                                 hideLoading();
                                 showAuthScreen();
@@ -2055,7 +2057,9 @@ async function waitForFirebaseAuthAndRoute() {
                 } catch (e) {
                     console.warn('[waitForFirebaseAuthAndRoute] error:', e);
                     if (!navigator.onLine || isConnectionFailure(e)) {
-                        showOfflineScreen('Ошибка подключения к серверу, попробуйте позже или проверьте подключение к интернету.');
+                        showOfflineScreen(/permission-denied|missing or insufficient permissions/i.test(String(e?.message || ''))
+                            ? 'Сервер Айсберга отклонил доступ к данным. Проверьте правила Firestore и нажмите «Повторить». '
+                            : 'Ошибка подключения к серверу, попробуйте позже или проверьте подключение к интернету.');
                     } else {
                         hideLoading();
                         showAuthScreen();
