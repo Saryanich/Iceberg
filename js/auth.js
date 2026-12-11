@@ -1,6 +1,6 @@
 import { auth, db } from './config.js';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { doc, getDoc, updateDoc, setDoc, collection, query, where, getDocs, serverTimestamp, arrayUnion, arrayRemove, limit, runTransaction, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { doc, getDoc, updateDoc, setDoc, collection, query, where, getDocs, getDocFromServer, serverTimestamp, arrayUnion, arrayRemove, limit, runTransaction, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { hash2FACode, sha256Hex } from './crypto.js';
 import { cleanupPush } from './push.js';
  
@@ -429,6 +429,28 @@ export async function handleAuthLogin(user, callbacks = {}) {
         }
         onError?.(!navigator.onLine ? 'Нет подключения. Попробуйте снова после восстановления интернета.' : (e.message || 'Ошибка входа'));
     }
+}
+
+export async function refreshUserDataFromServer(uid = authState.user?.uid) {
+    if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) {
+        throw new Error('Нет активной сессии для обновления данных Айсберга.');
+    }
+    // Force a server read: a stale offline profile must never be treated as current.
+    const snapshot = await getDocFromServer(doc(db, 'users', uid));
+    if (!snapshot.exists()) throw new Error('Профиль Айсберга не найден на сервере.');
+    const data = snapshot.data() || {};
+    if (data.accountLocked === true) {
+        throw new Error('Аккаунт заблокирован.');
+    }
+    if (data.icebergAccess === false) {
+        throw new Error('Доступ к Айсбергу для этого аккаунта отключён.');
+    }
+    authState.user = auth.currentUser;
+    authState.userData = data;
+    authState.restoredFromCache = false;
+    saveAuthCache(uid, data);
+    window.dispatchEvent(new CustomEvent('iceberg:user-data-updated', { detail: { data } }));
+    return data;
 }
 
 async function syncUserFromServer(uid) {
