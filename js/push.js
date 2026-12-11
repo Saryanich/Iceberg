@@ -88,21 +88,21 @@ export async function initPushNotifications() {
         return { success: false, error: 'not_supported' };
     }
 
-    const messaging = await getMessagingInstance();
-    if (!messaging) {
-        console.warn('[Push] Messaging недоступен');
-        return { success: false, error: 'messaging_unavailable' };
-    }
-
-    // Запрос разрешения
+    // Call requestPermission before any await so iOS Safari can associate it
+    // with the user's tap on the Settings button.
     let permission = Notification.permission;
     if (permission === 'default') {
         permission = await Notification.requestPermission();
     }
-
     if (permission !== 'granted') {
         console.log('[Push] Разрешение не выдано:', permission);
         return { success: false, error: 'permission_denied' };
+    }
+
+    const messaging = await getMessagingInstance();
+    if (!messaging) {
+        console.warn('[Push] Messaging недоступен');
+        return { success: false, error: 'messaging_unavailable' };
     }
 
     // Дайте браузеру время активировать SW: ранний getToken часто падает в PWA/iOS.
@@ -160,16 +160,9 @@ async function saveTokenToFirestore(uid, token) {
     try {
         if (auth.currentUser?.uid === uid) currentTokenUid = uid;
         const ref = doc(db, 'users', uid);
-        const snap = await getDoc(ref);
-        const existing = snap.data()?.fcmTokens || [];
-
-        // Если токен уже есть — не дублируем
-        if (existing.includes(token)) return;
-
-        // Убираем старые (оставляем максимум 5 последних)
-        const updated = [...existing, token].slice(-5);
+        // arrayUnion avoids a read-modify-write race between the user's devices.
         await updateDoc(ref, {
-            fcmTokens: updated,
+            fcmTokens: arrayUnion(token),
             fcmTokenUpdatedAt: new Date()
         });
         console.log('[Push] Токен сохранён в Firestore');
@@ -200,9 +193,11 @@ function subscribeForegroundMessages(messaging) {
     foregroundUnsub = onMessage(messaging, (payload) => {
         console.log('[Push] Foreground-сообщение:', payload);
 
-        // Если вкладка активна — не показываем уведомление (вариант A)
-        if (document.visibilityState === 'visible') {
-            console.log('[Push] Вкладка активна — уведомление пропущено');
+        // Suppress only when the recipient is already reading this exact chat.
+        // Other chats should still produce a system notification while Iceberg is open.
+        const activeChatId = window.__iceberg?.uiState?.currentChatId;
+        if (document.visibilityState === 'visible' && activeChatId === payload.data?.chatId) {
+            console.log('[Push] Пользователь уже находится в этом чате — уведомление пропущено');
             return;
         }
 
@@ -285,6 +280,8 @@ export async function cleanupPush() {
 // ОБНОВЛЕНИЕ ТОКЕНА ПРИ СМЕНЕ ПОЛЬЗОВАТЕЛЯ
 // ===================================================================
 export async function refreshTokenForUser(uid) {
+    // Do not prompt on page load. Only refresh a previously authorized subscription.
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const messaging = await getMessagingInstance();
     if (!messaging) return;
 
