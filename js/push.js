@@ -157,18 +157,17 @@ export async function initPushNotifications() {
 // СОХРАНЕНИЕ ТОКЕНА В FIRESTORE
 // ===================================================================
 async function saveTokenToFirestore(uid, token) {
-    try {
-        if (auth.currentUser?.uid === uid) currentTokenUid = uid;
-        const ref = doc(db, 'users', uid);
-        // arrayUnion avoids a read-modify-write race between the user's devices.
-        await updateDoc(ref, {
-            fcmTokens: arrayUnion(token),
-            fcmTokenUpdatedAt: new Date()
-        });
-        console.log('[Push] Токен сохранён в Firestore');
-    } catch (e) {
-        console.error('[Push] Ошибка сохранения токена:', e);
-    }
+    if (auth.currentUser?.uid === uid) currentTokenUid = uid;
+    const ref = doc(db, 'users', uid);
+    // arrayUnion avoids a read-modify-write race between the user's devices.
+    // Do not swallow permission errors: the UI must report a token that was
+    // obtained locally but never registered on the server.
+    await updateDoc(ref, {
+        fcmTokens: arrayUnion(token),
+        fcmTokenUpdatedAt: new Date()
+    });
+    console.log('[Push] Токен сохранён в Firestore');
+    return true;
 }
 
 export async function removeTokenFromFirestore(uid, token) {
@@ -294,6 +293,7 @@ export async function refreshTokenForUser(uid) {
             serviceWorkerRegistration: registration
         });
         if (token) {
+            subscribeForegroundMessages(messaging);
             currentToken = token;
             if (auth.currentUser?.uid === uid) {
                 currentTokenUid = uid;
