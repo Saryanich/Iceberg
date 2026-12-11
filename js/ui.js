@@ -1829,6 +1829,8 @@ export async function selectChat(chat) {
 
     uiState.currentChatId='sedaultra_'+[authState.user.uid,chat.uid].sort().join('_');const cachedKey=await DB.getChatKey(uiState.currentChatId);const keyReady=cachedKey?.startsWith('SEDAKEY:')&&await DB.isChatKeyShared(uiState.currentChatId);uiState.currentChatKey=keyReady?cachedKey:null;uiState.sedaSessionReady=!!keyReady;renderChatHeader();try{await ensureMessageThread(uiState.currentChatId,{kind:'direct',participants:[chat.uid]});}catch(err){console.error('[Messages] Thread setup:',err);showToast('Не удалось подготовить историю чата. Проверьте права Firestore.','error',4000);}// Offline device-key envelopes do not require a live chat handshake.
     document.getElementById('chatInputArea').style.display = 'flex';
+    const chatSettingsButton = document.getElementById('chatSettingsBtn');
+    if (chatSettingsButton) chatSettingsButton.style.display = 'none';
     document.getElementById('clearChatBtn').style.display = 'inline-block';
     document.getElementById('deleteChatBtn').style.display = 'inline-block';
 
@@ -1875,6 +1877,8 @@ export async function selectGroup(group) {
     uiState.currentChat = null;
     uiState.currentChannel = null;
     uiState.currentChatId = `group_${freshGroup.id}`;
+    const chatSettingsButton = document.getElementById('chatSettingsBtn');
+    if (chatSettingsButton) chatSettingsButton.style.display = 'inline-flex';
 
     const savedKey = await DB.getChatKey(uiState.currentChatId);
     uiState.sedaSessionReady = !!(savedKey?.startsWith('SEDAKEY:') && true);
@@ -1931,6 +1935,8 @@ export async function selectChannel(channel) {
     uiState.currentChat = null;
     uiState.currentGroup = null;
     uiState.currentChatId = `channel_${freshChannel.id}`;
+    const chatSettingsButton = document.getElementById('chatSettingsBtn');
+    if (chatSettingsButton) chatSettingsButton.style.display = freshChannel.isAdmin ? 'inline-flex' : 'none';
     uiState.sedaSessionReady = false;
     uiState.currentChatKey = null;
 
@@ -2039,6 +2045,8 @@ export function closeChat() {
     }
     closeCurrentSubscriptions();
     document.getElementById('chatInputArea').style.display = 'none';
+    const chatSettingsButton = document.getElementById('chatSettingsBtn');
+    if (chatSettingsButton) chatSettingsButton.style.display = 'none';
     uiState.currentChat = null;
     uiState.currentGroup = null;
     uiState.currentChannel = null;
