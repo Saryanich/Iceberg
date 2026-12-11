@@ -3,8 +3,8 @@
 // ==================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getAuth, browserLocalPersistence, setPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getFirestore, enableMultiTabIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeAuth, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getMessaging, isSupported as fcmIsSupported } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
 import { getStorage } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
@@ -23,21 +23,15 @@ export const VAPID_KEY = "BEnmpa3bvi8ihRD7Vbaame6WVnbApKK-r8Yldae15gv_G5onvwaZo5
 
 // ---- Инициализация ----
 export const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+// Configure Auth persistence synchronously before any auth observer is attached.
+// This avoids a race between setPersistence() and the first PWA auth-state restore.
+export const auth = initializeAuth(app, { persistence: browserLocalPersistence });
+// Use Firestore memory cache in the iOS PWA. The app keeps its own IndexedDB cache
+// for messages/lists; Firestore multi-tab persistence can leave a failed AsyncQueue
+// in standalone WebKit after IndexedDB is suspended or evicted.
 export const db = getFirestore(app);
-// Сохраняем очередь Firestore и локальный снимок сообщений между перезапусками.
-// На браузерах/вкладках, где persistence недоступен, мессенджер продолжит работать в памяти.
-enableMultiTabIndexedDbPersistence(db).catch((err) => {
-    if (err?.code !== 'failed-precondition' && err?.code !== 'unimplemented') {
-        console.warn('[Firestore] Не удалось включить многовкладочный офлайн-кэш:', err);
-    } else {
-        console.info('[Firestore] Многовкладочный офлайн-кэш недоступен в этой среде:', err.code);
-    }
-});
 export const storage = getStorage(app);
 
-// ---- Персистентность авторизации (автовход) ----
-setPersistence(auth, browserLocalPersistence).catch(console.error);
 
 // ---- Messaging (инициализируется лениво, чтобы не падать в Safari) ----
 let _messaging = null;
