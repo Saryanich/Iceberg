@@ -460,6 +460,20 @@
         </div>
     </div>
 
+    <!-- Плавающая диагностика: доступна и в браузере, и в установленном Web App. -->
+    <button id="icebergDiagnosticsButton" type="button" aria-label="Открыть ошибки" aria-expanded="false" title="Ошибки">!</button>
+    <section id="icebergDiagnosticsPanel" hidden aria-label="Ошибки Iceberg">
+        <div class="iceberg-diagnostics-header">
+            <strong>Ошибки Iceberg</strong>
+            <div class="iceberg-diagnostics-actions">
+                <button id="icebergCopyErrorsBtn" type="button">Скопировать ошибки</button>
+                <button id="icebergCloseDiagnosticsBtn" type="button" aria-label="Закрыть">✕</button>
+            </div>
+        </div>
+        <p class="iceberg-diagnostics-note">Последние ошибки JavaScript, Firebase, сети и загрузки ресурсов. Сообщения чатов и ключи авторизации не собираются.</p>
+        <div id="icebergDiagnosticsList">Ошибки пока не зарегистрированы.</div>
+    </section>
+
     <!-- ПЛЮС-МЕНЮ -->
     <div id="plusMenu" class="plus-menu" role="menu" aria-label="Создать или найти">
         <button class="plus-menu-item" type="button" role="menuitem">🔎 Найти контакт</button>
@@ -475,15 +489,36 @@
         const diagnostics = [];
         const maxEntries = 80;
         const safeText = (value) => String(value ?? '').replace(/(?:Bearer\s+)[^\s]+/gi, 'Bearer [скрыто]').slice(0, 1800);
+        const formatReport = () => diagnostics.map(item => '[' + item.time + '] ' + item.type + ': ' + item.detail).join('\n') || 'Ошибки не зарегистрированы.';
+        const renderFloatingDiagnostics = () => {
+            const list = document.getElementById('icebergDiagnosticsList');
+            const button = document.getElementById('icebergDiagnosticsButton');
+            if (button) button.classList.toggle('has-errors', diagnostics.some(item => !['Запуск', 'Сеть'].includes(item.type)));
+            if (!list || document.getElementById('icebergDiagnosticsPanel')?.hidden) return;
+            list.replaceChildren();
+            if (!diagnostics.length) {
+                list.textContent = 'Ошибки пока не зарегистрированы.';
+                return;
+            }
+            diagnostics.slice(-30).reverse().forEach(item => {
+                const entry = document.createElement('div');
+                entry.className = 'iceberg-diagnostic-entry';
+                const heading = document.createElement('strong');
+                heading.textContent = '[' + item.time + '] ' + item.type;
+                const detail = document.createElement('pre');
+                detail.textContent = item.detail;
+                entry.append(heading, detail);
+                list.appendChild(entry);
+            });
+        };
         const addDiagnostic = (type, detail) => {
             const entry = { time: new Date().toLocaleTimeString(), type, detail: safeText(detail) };
             diagnostics.push(entry);
             if (diagnostics.length > maxEntries) diagnostics.shift();
             window.__icebergDiagnostics = diagnostics;
             const output = document.getElementById('offlineDiagnosticsLog');
-            if (output && !document.getElementById('offlineDiagnostics')?.hidden) {
-                output.textContent = diagnostics.map(item => '[' + item.time + '] ' + item.type + ': ' + item.detail).join('\n');
-            }
+            if (output && !document.getElementById('offlineDiagnostics')?.hidden) output.textContent = formatReport();
+            renderFloatingDiagnostics();
         };
         window.__icebergAddDiagnostic = addDiagnostic;
         window.addEventListener('error', (event) => {
@@ -514,23 +549,35 @@
             };
         }
         document.addEventListener('click', async (event) => {
-            const toggle = event.target.closest('#showDiagnosticsBtn');
-            if (toggle) {
+            const startupToggle = event.target.closest('#showDiagnosticsBtn');
+            if (startupToggle) {
                 const panel = document.getElementById('offlineDiagnostics');
                 const opening = panel.hidden;
                 panel.hidden = !opening;
-                toggle.setAttribute('aria-expanded', String(opening));
-                toggle.textContent = opening ? 'Скрыть ошибки' : 'Показать ошибки';
-                if (opening) document.getElementById('offlineDiagnosticsLog').textContent = diagnostics.length
-                    ? diagnostics.map(item => '[' + item.time + '] ' + item.type + ': ' + item.detail).join('\n')
-                    : 'Ошибки пока не зарегистрированы.';
+                startupToggle.setAttribute('aria-expanded', String(opening));
+                startupToggle.textContent = opening ? 'Скрыть ошибки' : 'Показать ошибки';
+                if (opening) document.getElementById('offlineDiagnosticsLog').textContent = formatReport();
             }
-            if (event.target.closest('#copyDiagnosticsBtn')) {
-                const report = diagnostics.map(item => '[' + item.time + '] ' + item.type + ': ' + item.detail).join('\n') || 'Ошибки не зарегистрированы.';
-                const button = document.getElementById('copyDiagnosticsBtn');
+
+            const floatingToggle = event.target.closest('#icebergDiagnosticsButton');
+            if (floatingToggle) {
+                const panel = document.getElementById('icebergDiagnosticsPanel');
+                panel.hidden = !panel.hidden;
+                floatingToggle.setAttribute('aria-expanded', String(!panel.hidden));
+                if (!panel.hidden) renderFloatingDiagnostics();
+            }
+
+            if (event.target.closest('#icebergCloseDiagnosticsBtn')) {
+                document.getElementById('icebergDiagnosticsPanel').hidden = true;
+                document.getElementById('icebergDiagnosticsButton')?.setAttribute('aria-expanded', 'false');
+            }
+
+            const copyButton = event.target.closest('#copyDiagnosticsBtn, #icebergCopyErrorsBtn');
+            if (copyButton) {
+                const originalLabel = copyButton.id === 'copyDiagnosticsBtn' ? 'Копировать' : 'Скопировать ошибки';
+                const report = formatReport();
                 try {
                     await navigator.clipboard.writeText(report);
-                    button.textContent = 'Скопировано';
                 } catch {
                     const area = document.createElement('textarea');
                     area.value = report;
@@ -538,11 +585,12 @@
                     area.style.opacity = '0';
                     document.body.appendChild(area);
                     area.select();
-                    document.execCommand('copy');
+                    const copied = document.execCommand('copy');
                     area.remove();
-                    button.textContent = 'Скопировано';
+                    if (!copied) throw new Error('Браузер не разрешил копирование');
                 }
-                setTimeout(() => { if (button.isConnected) button.textContent = 'Копировать'; }, 1800);
+                copyButton.textContent = 'Скопировано';
+                setTimeout(() => { if (copyButton.isConnected) copyButton.textContent = originalLabel; }, 1800);
             }
         });
         addDiagnostic('Запуск', 'Диагностика включена');
