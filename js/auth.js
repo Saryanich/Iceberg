@@ -26,12 +26,13 @@ export const authState = {
 };
 
 async function signOutAndCleanupPush() {
-    try {
-        await cleanupPush();
-    } catch (error) {
+    // Sign out locally first. Firestore may be unavailable or rules may reject
+    // token cleanup; neither condition is allowed to trap the user in the session.
+    const cleanup = Promise.resolve().then(() => cleanupPush()).catch(error => {
         console.warn('[Auth] Не удалось удалить push-токен перед выходом:', error?.code || error);
-    }
+    });
     await signOut(auth);
+    cleanup.catch(() => {});
 }
 
 function getBruteForceState() {
@@ -618,25 +619,25 @@ export async function ensureProfile(user, profileData = {}) {
 
 export async function logout() {
     stopDeviceSessionWatcher();
-    try { 
-        if (authState.user) {
-            const uid = authState.user.uid;
-            updateDoc(doc(db, 'users', uid), { online: false, lastSeen: serverTimestamp() }).catch(() => {});
-            await updatePublicPresence(uid, false).catch(error =>
-                console.warn('[Presence] Не удалось выключить статус:', error)
-            );
-        }
-    } catch {}
-    
+    const uid = authState.user?.uid;
+
+    // Clear the local session immediately; remote presence is best-effort only.
     clearAuthCache();
-    authState.user = null; 
-    authState.userData = null; 
+    authState.user = null;
+    authState.userData = null;
     authState.restoredFromCache = false;
     authState.awaitingTwoFactor = false;
     authState.pendingUser = null;
 
     window.dispatchEvent(new CustomEvent('iceberg:force-logout', { detail: { reason: 'manual' } }));
 
+    // Never wait for Firestore writes when the user explicitly logs out.
+    if (uid) {
+        updateDoc(doc(db, 'users', uid), { online: false, lastSeen: serverTimestamp() }).catch(() => {});
+        updatePublicPresence(uid, false).catch(error =>
+            console.warn('[Presence] Не удалось выключить статус:', error?.code || error)
+        );
+    }
     await signOutAndCleanupPush();
 }
 
