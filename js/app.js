@@ -12,7 +12,8 @@ import {
     startBlockCheck,
     stopBlockCheck,
     collectDeviceInfo,
-    clearOfflineCollectionsCache
+    clearOfflineCollectionsCache,
+    refreshUserDataFromServer
 } from './auth.js';
 
 import * as DB from './db.js';
@@ -256,9 +257,8 @@ async function handle2FAVerify() {
     }
 
     hide2FAScreen();
-    await bootMessenger(res.user, res.data);
-    hideLoading();
-    showMessengerScreen();
+    const booted = await bootMessenger(res.user, res.data);
+    if (booted) { hideLoading(); showMessengerScreen(); }
 }
 
 async function handle2FACancel() {
@@ -289,31 +289,35 @@ async function bootMessenger(user, userData) {
     try {
         authState.user = user;
         if (userData) authState.userData = userData;
-        syncPublicProfile(user, authState.userData).catch(err =>
+
+        // Auth persistence is not proof that Firestore is reachable. Verify the
+        // live user profile before opening the messenger UI or rendering stale lists.
+        const freshUserData = await refreshUserDataFromServer(user.uid);
+        authState.userData = freshUserData;
+
+        syncPublicProfile(user, freshUserData).catch(err =>
             console.warn('[Public profile] Не удалось обновить публичный профиль:', err)
         );
 
         loadTheme();
         initStickerPicker();
         renderUserProfile();
+        uiState.autoDeleteHours = freshUserData?.autoDeleteHours || 0;
 
-        uiState.autoDeleteHours = authState.userData?.autoDeleteHours || 0;
-
-        // Quietly create or reuse this device's private SEDA identity in IndexedDB.
-        // Only its public key is registered for encrypted delivery to this device.
+        // SEDA identity is local-first; a temporary registration failure must not
+        // block normal login after the profile has been verified.
         try {
             await registerOfflineDevice(user.uid);
         } catch (error) {
-            console.error('[SEDA offline] Device registration:', error);
+            console.warn('[SEDA offline] Device registration postponed:', error?.code || error);
         }
 
-        loadChats();
+        // Wait for initial list rendering before declaring startup complete.
+        await loadChats();
         subscribeDirectChatUpdates();
-        loadGroups();
-        loadChannels();
-        loadContacts();
+        await loadChannels();
+        await loadContacts();
 
-        // Cache contact keys so new messages can be sealed even before the sender regains a connection.
         (async () => {
             const peers = new Set();
             const addMembers = values => {
@@ -322,29 +326,25 @@ async function bootMessenger(user, userData) {
                     if (typeof peerUid === 'string' && peerUid && peerUid !== user.uid) peers.add(peerUid);
                 }
             };
-            addMembers(authState.userData?.chats);
-            addMembers(authState.userData?.contacts);
-            for (const group of Array.isArray(authState.userData?.groups) ? authState.userData.groups : []) {
+            addMembers(freshUserData?.chats);
+            addMembers(freshUserData?.contacts);
+            for (const group of Array.isArray(freshUserData?.groups) ? freshUserData.groups : []) {
                 addMembers(group?.memberIds);
                 addMembers(group?.members);
                 addMembers(group?.adminIds);
                 if (group?.createdBy) addMembers([group.createdBy]);
             }
-            for (const channel of Array.isArray(authState.userData?.channels) ? authState.userData.channels : []) {
+            for (const channel of Array.isArray(freshUserData?.channels) ? freshUserData.channels : []) {
                 addMembers(channel?.memberIds);
                 addMembers(channel?.members);
                 addMembers(channel?.admins);
                 if (channel?.createdBy) addMembers([channel.createdBy]);
             }
             await prefetchOfflineDeviceKeys([user.uid, ...peers]);
-        })().catch(error => {
-            console.error('[SEDA offline] Device-key prefetch failed:', error);
-        });
+        })().catch(error => console.warn('[SEDA offline] Device-key prefetch failed:', error));
 
         if (navigator.onLine) flushPendingChatSyncs().catch(e => console.warn('[Offline sync]', e));
-
         startSedaSessionListener();
-
         startBlockCheck(user.uid, () => {
             showToast('⚠️ Аккаунт заблокирован', 'error', 5000);
             showAuthScreen();
@@ -356,9 +356,16 @@ async function bootMessenger(user, userData) {
         }, 1500);
 
         localStorage.setItem('iceberg_authenticated', 'true');
-    } catch (e) {
-        console.error('[bootMessenger] Ошибка:', e);
-        showToast('Ошибка загрузки', 'error');
+        return true;
+    } catch (error) {
+        console.error('[bootMessenger] Не удалось загрузить данные:', error);
+        localStorage.removeItem('iceberg_authenticated');
+        showOfflineScreen(
+            /permission-denied|missing or insufficient permissions/i.test(String(error?.code || error?.message || ''))
+                ? 'Не удалось получить данные Айсберга с сервера. Проверьте доступ Firestore и нажмите «Повторить».'
+                : 'Не удалось загрузить данные Айсберга. Проверьте подключение и нажмите «Повторить».'
+        );
+        return false;
     }
 }
 
@@ -424,7 +431,8 @@ function setupAuthState() {
                 if (minDelay > 0) await new Promise(r => setTimeout(r, minDelay));
 
                 if (result.type === 'success') {
-                    await bootMessenger(result.user, result.data);
+                    const booted = await bootMessenger(result.user, result.data);
+                    if (!booted) return;
                 } else if (result.type === '2fa') {
                     document.getElementById('authMessage').style.display = 'none';
                     showAuthScreen();
@@ -2021,9 +2029,8 @@ async function waitForFirebaseAuthAndRoute() {
                     await collectDeviceInfo();
                     await handleAuthLogin(user, {
                         onSuccess: async (u, data) => {
-                            await bootMessenger(u, data);
-                            hideLoading();
-                            showMessengerScreen();
+                            const booted = await bootMessenger(u, data);
+                            if (booted) { hideLoading(); showMessengerScreen(); }
                             resolve();
                         },
                         onNeed2FA: () => {
