@@ -1092,6 +1092,13 @@ function bindUIEvents() {
     });
 
     document.querySelector('.back-btn').onclick = closeChat;
+    document.getElementById('chatSettingsBtn')?.addEventListener('click', async () => {
+        if (uiState.currentGroup?.id) {
+            await showGroupInfo();
+        } else if (uiState.currentChannel?.id) {
+            await showChannelSettings();
+        }
+    });
     document.getElementById('clearChatBtn').onclick = clearCurrentChat;
     document.getElementById('deleteChatBtn').onclick = deleteCurrentChat;
 
