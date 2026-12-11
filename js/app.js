@@ -350,10 +350,12 @@ async function bootMessenger(user, userData) {
             showAuthScreen();
         });
 
-        setTimeout(() => {
-            initPushNotifications().catch(e => console.warn('[Push] init error:', e));
-            refreshTokenForUser(user.uid).catch(() => {});
-        }, 1500);
+        // Never request notification permission during startup: iOS Safari requires
+        // Notification.requestPermission() to be called directly from a user gesture.
+        if ('Notification' in window && Notification.permission === 'granted') {
+            setTimeout(() => refreshTokenForUser(user.uid).catch(() => {}), 500);
+        }
+        updatePushSettingsUI();
 
         localStorage.setItem('iceberg_authenticated', 'true');
         return true;
@@ -893,6 +895,65 @@ function bindUIEvents() {
         document.getElementById('settingsModal').classList.remove('active');
     };
     document.getElementById('bottomSettingsBtn')?.addEventListener('click', openSettings);
+
+    function updatePushSettingsUI() {
+        const status = document.getElementById('pushPermissionStatus');
+        const button = document.getElementById('enablePushNotificationsBtn');
+        if (!status || !button) return;
+        if (!('Notification' in window)) {
+            status.textContent = 'Этот браузер не поддерживает Web Push. На iPhone откройте установленный Iceberg с экрана «Домой».';
+            button.textContent = 'Уведомления недоступны';
+            button.disabled = true;
+        } else if (Notification.permission === 'granted') {
+            status.textContent = 'Разрешение выдано. Устройство может получать push-уведомления.';
+            button.textContent = 'Обновить регистрацию уведомлений';
+            button.disabled = false;
+        } else if (Notification.permission === 'denied') {
+            status.textContent = 'Уведомления заблокированы в настройках браузера или iPhone. Разрешите их там, затем нажмите кнопку ещё раз.';
+            button.textContent = 'Проверить разрешение';
+            button.disabled = false;
+        } else {
+            status.textContent = 'Разрешение ещё не запрошено. Нажмите кнопку, чтобы включить уведомления.';
+            button.textContent = 'Включить уведомления';
+            button.disabled = false;
+        }
+    }
+
+    document.getElementById('enablePushNotificationsBtn')?.addEventListener('click', async () => {
+        const button = document.getElementById('enablePushNotificationsBtn');
+        const status = document.getElementById('pushPermissionStatus');
+        if (!button) return;
+        button.disabled = true;
+        button.textContent = 'Подключение…';
+        if (status) status.textContent = 'Запрашиваем разрешение и регистрируем устройство…';
+        try {
+            const result = await initPushNotifications();
+            if (result?.success) {
+                if (status) status.textContent = 'Уведомления включены. Это устройство зарегистрировано для получения новых сообщений.';
+                showToast('Push-уведомления включены', 'success');
+            } else {
+                const reasons = {
+                    not_supported: 'Web Push не поддерживается этим браузером. На iPhone используйте установленный Iceberg с экрана «Домой».',
+                    messaging_unavailable: 'Firebase Messaging недоступен в этом браузере.',
+                    permission_denied: 'Разрешение не выдано. Проверьте настройки уведомлений браузера или iPhone.',
+                    service_worker_unavailable: 'Браузер не поддерживает Service Worker.',
+                    no_token: 'Firebase не выдал push-токен. Проверьте поддержку Web Push и VAPID.'
+                };
+                if (status) status.textContent = reasons[result?.error] || ('Не удалось включить уведомления: ' + String(result?.error || 'неизвестная ошибка'));
+                showToast('Не удалось включить уведомления', 'error');
+            }
+        } catch (error) {
+            console.error('[Push] User registration failed:', error);
+            if (status) status.textContent = 'Ошибка регистрации: ' + String(error?.message || error);
+            showToast('Ошибка регистрации push-уведомлений', 'error');
+        } finally {
+            updatePushSettingsUI();
+            if (button && Notification.permission === 'granted' && status?.textContent?.includes('зарегистрировано')) {
+                button.textContent = 'Обновить регистрацию уведомлений';
+            }
+        }
+    });
+
     document.getElementById('clearOfflineCacheBtn')?.addEventListener('click', async () => {
         const button = document.getElementById('clearOfflineCacheBtn');
         if (!confirm('Удалить загруженные на это устройство чаты, сообщения, группы, каналы и контакты? Данные на сервере останутся без изменений.')) return;
