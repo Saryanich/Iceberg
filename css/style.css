@@ -5155,8 +5155,10 @@ select {
         position: fixed !important;
         inset: 0 !important;
         width: 100% !important;
-        height: 100vh !important;
-        height: 100dvh !important;
+        /* With top+bottom fixed, auto height lets the shell reach the real
+           visual viewport edge. A second 100dvh constraint can leave the
+           iOS standalone Web App's bottom "chin" uncovered. */
+        height: auto !important;
         min-height: 0 !important;
         max-height: none !important;
         margin: 0 !important;
