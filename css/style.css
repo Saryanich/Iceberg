@@ -5351,12 +5351,14 @@ select {
         max-height: none !important;
     }
 
-    #chatScreen.chat-screen,
-    #chatScreen.chat-screen.show-on-mobile {
-        position: absolute !important;
-        inset: 0 !important;
-        height: 100% !important;
-        min-height: 0 !important;
-        max-height: none !important;
+    @media (orientation: portrait) {
+        #chatScreen.chat-screen,
+        #chatScreen.chat-screen.show-on-mobile {
+            position: absolute !important;
+            inset: 0 !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            max-height: none !important;
+        }
     }
 }
