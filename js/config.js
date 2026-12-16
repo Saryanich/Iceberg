@@ -3,7 +3,7 @@
 // ==================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { initializeAuth, inMemoryPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, browserLocalPersistence, setPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
     initializeFirestore,
     persistentLocalCache,
@@ -27,7 +27,8 @@ export const VAPID_KEY = "BEnmpa3bvi8ihRD7Vbaame6WVnbApKK-r8Yldae15gv_G5onvwaZo5
 
 // ---- Инициализация ----
 export const app = initializeApp(firebaseConfig);
-export const auth = initializeAuth(app, { persistence: inMemoryPersistence });
+export const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence).catch(console.error);
 
 // PersistentLocalCache replaces the deprecated enableMultiTabIndexedDbPersistence().
 // The multiple-tab manager preserves shared IndexedDB cache behavior between tabs.
@@ -39,8 +40,6 @@ export const db = initializeFirestore(app, {
 
 export const storage = getStorage(app);
 
-// ---- Временное отключение автовхода: Firebase Auth живёт только в памяти этой вкладки. ----
-// После закрытия/перезапуска PWA пользователь должен войти вручную.
 
 // ---- Messaging (инициализируется лениво, чтобы не падать в Safari) ----
 let _messaging = null;
