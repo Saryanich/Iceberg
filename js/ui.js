@@ -1535,27 +1535,29 @@ export async function loadGroups() {
             const remoteIds = new Set(remoteGroups.map(group => group.id));
             // Keep legacy groups only after the server verifies that this user is
             // still a member, or is the legacy creator who can migrate the schema.
-            for (const legacy of ensureArray(authState.userData?.groups)) {
-                if (!legacy?.id || remoteIds.has(legacy.id)) continue;
+            const legacyGroups = ensureArray(authState.userData?.groups)
+                .filter(legacy => legacy?.id && !remoteIds.has(legacy.id));
+            const verifiedLegacy = await mapWithConcurrency(legacyGroups, 6, async legacy => {
                 try {
                     const legacySnap = await getDoc(doc(db, 'groups', legacy.id));
-                    if (!legacySnap.exists()) continue;
+                    if (!legacySnap.exists()) return null;
                     const data = legacySnap.data();
-                    if (Array.isArray(data.memberIds) && data.memberIds.includes(uid)) {
-                        remoteGroups.push({ ...data, id: legacy.id });
-                        remoteIds.add(legacy.id);
-                    } else if (!Array.isArray(data.memberIds) && data.createdBy === uid) {
-                        remoteGroups.push({ ...data, id: legacy.id });
-                        remoteIds.add(legacy.id);
+                    if ((Array.isArray(data.memberIds) && data.memberIds.includes(uid)) ||
+                        (!Array.isArray(data.memberIds) && data.createdBy === uid)) {
+                        return { ...data, id: legacy.id };
                     }
-                } catch {
-                    // A removed user cannot read the group, so a stale profile item
-                    // is deliberately not shown as an active membership.
+                } catch (error) {
+                    console.debug('[Groups] Legacy membership verification failed:', error?.code || '');
                 }
-            }
+                return null;
+            });
+            verifiedLegacy.filter(Boolean).forEach(group => remoteGroups.push(group));
             groups = remoteGroups;
+            if (authState.user?.uid !== uid) return;
             if (authState.userData) authState.userData.groups = groups;
-            await DB.Lists.setGroups(uid, groups).catch(() => {});
+            DB.Lists.setGroups(uid, groups).catch(error =>
+                console.warn('[Groups] Local cache unavailable:', error?.message || error)
+            );
         } catch (err) {
             console.warn('[Groups] Не удалось обновить группы с сервера:', err);
         }
@@ -1636,54 +1638,61 @@ export async function loadChannels() {
 
     if (uid && navigator.onLine) {
         const verified = new Map();
-        for (const field of ['members', 'memberIds']) {
+        const membershipQueries = await Promise.all(['members', 'memberIds'].map(async field => {
             try {
-                const snap = await getDocs(query(
+                return await getDocs(query(
                     collection(db, 'channels'),
                     where(field, 'array-contains', uid),
                     limit(100)
                 ));
-                for (const item of snap.docs) {
-                    const data = item.data();
-                    verified.set(item.id, {
-                        ...data,
-                        id: item.id,
-                        isChannel: true,
-                        isAdmin: (Array.isArray(data.admins) && data.admins.includes(uid)) || data.createdBy === uid
-                    });
-                }
             } catch (error) {
                 console.warn('[Channels] Membership query failed for ' + field + ':', error?.code || error);
+                return null;
+            }
+        }));
+        for (const snap of membershipQueries.filter(Boolean)) {
+            for (const item of snap.docs) {
+                const data = item.data();
+                verified.set(item.id, {
+                    ...data,
+                    id: item.id,
+                    isChannel: true,
+                    isAdmin: (Array.isArray(data.admins) && data.admins.includes(uid)) || data.createdBy === uid
+                });
             }
         }
 
-        // Individually verify legacy/cache entries that aren't found by either query.
-        for (const candidate of candidates.values()) {
-            if (verified.has(candidate.id)) continue;
+        // Verify old cache/profile memberships concurrently, with bounded reads.
+        const missingCandidates = [...candidates.values()].filter(candidate => !verified.has(candidate.id));
+        const legacyChannels = await mapWithConcurrency(missingCandidates, 6, async candidate => {
             try {
                 const snap = await getDoc(doc(db, 'channels', candidate.id));
-                if (!snap.exists()) continue;
+                if (!snap.exists()) return null;
                 const data = snap.data();
                 const members = Array.isArray(data.members) ? data.members : [];
                 const memberIds = Array.isArray(data.memberIds) ? data.memberIds : [];
                 const isMember = members.some(member =>
                     member === uid || (member && typeof member === 'object' && member.uid === uid)
                 ) || memberIds.includes(uid) || data.createdBy === uid;
-                if (!isMember) continue;
-                verified.set(snap.id, {
+                if (!isMember) return null;
+                return {
                     ...data,
                     id: snap.id,
                     isChannel: true,
                     isAdmin: (Array.isArray(data.admins) && data.admins.includes(uid)) || data.createdBy === uid
-                });
+                };
             } catch (error) {
-                // Do not show stale memberships when the server refuses to verify them.
                 console.debug('[Channels] Legacy entry could not be verified:', candidate.id, error?.code || '');
+                return null;
             }
-        }
+        });
+        legacyChannels.filter(Boolean).forEach(channel => verified.set(channel.id, channel));
         channels = [...verified.values()];
+        if (authState.user?.uid !== uid) return;
         if (authState.userData) authState.userData.channels = channels;
-        await DB.Lists.setChannels(uid, channels).catch(() => {});
+        DB.Lists.setChannels(uid, channels).catch(error =>
+            console.warn('[Channels] Local cache unavailable:', error?.message || error)
+        );
     }
 
     channels = channels.filter(channel => channel && channel.id);
