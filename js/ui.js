@@ -1907,15 +1907,18 @@ export async function selectChat(chat) {
     }, 100);
 }
 export async function selectGroup(group) {
-    if (!group?.id || !authState.user?.uid) return;
+    const uid = authState.user?.uid;
+    if (!group?.id || !uid) return;
     closeCurrentSubscriptions();
-    ++chatSelectionSequence;
+    const selectionId = ++chatSelectionSequence;
+    const chatId = `group_${group.id}`;
 
-    // Show the selected group immediately; profile and thread reads continue below.
+    // Open the chat immediately; server verification and parent-thread repair
+    // are allowed to finish in the background.
     uiState.currentGroup = group;
     uiState.currentChat = null;
     uiState.currentChannel = null;
-    uiState.currentChatId = `group_${group.id}`;
+    uiState.currentChatId = chatId;
     uiState.currentChatKey = null;
     uiState.sedaSessionReady = false;
     const chatSettingsButton = document.getElementById('chatSettingsBtn');
@@ -1928,86 +1931,104 @@ export async function selectGroup(group) {
     if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Загрузка сообщений…</div>';
     moveToChatOnMobile();
 
-    let freshGroup = group;
-    try {
-        const groupSnap = await getDoc(doc(db, 'groups', group.id));
-        if (groupSnap.exists()) {
-            freshGroup = { ...group, ...groupSnap.data(), id: group.id };
-            // Migrate legacy groups once from creator-controlled metadata to explicit
-            // member/admin UID arrays so Firestore Rules can enforce membership correctly.
-            if (freshGroup.createdBy === authState.user.uid && !Array.isArray(freshGroup.memberIds)) {
-                const oldMembers = Array.isArray(freshGroup.members) ? freshGroup.members : [];
-                const memberIds = Array.from(new Set(oldMembers
-                    .map(member => typeof member === 'string' ? member : member?.uid)
-                    .filter(Boolean)));
-                if (!memberIds.includes(authState.user.uid)) memberIds.push(authState.user.uid);
-                const adminIds = Array.from(new Set([
-                    freshGroup.createdBy,
-                    ...(freshGroup.adminIds || []),
-                    ...oldMembers.filter(member => member?.role === 'admin').map(member => member.uid)
-                ].filter(Boolean)));
-                await updateDoc(doc(db, 'groups', group.id), {
-                    memberIds, adminIds, memberCount: memberIds.length
-                });
-                freshGroup = { ...freshGroup, memberIds, adminIds, memberCount: memberIds.length };
+    const refreshGroupAndThread = (async () => {
+        let freshGroup = group;
+        try {
+            const groupSnap = await getDoc(doc(db, 'groups', group.id));
+            if (groupSnap.exists()) {
+                freshGroup = { ...group, ...groupSnap.data(), id: group.id };
+                if (selectionId !== chatSelectionSequence || authState.user?.uid !== uid) return;
+
+                // Migrate old creator-owned membership data once. The UI is already
+                // open, so a slow migration cannot make the group appear unclickable.
+                if (freshGroup.createdBy === uid && !Array.isArray(freshGroup.memberIds)) {
+                    const oldMembers = Array.isArray(freshGroup.members) ? freshGroup.members : [];
+                    const memberIds = Array.from(new Set(oldMembers
+                        .map(member => typeof member === 'string' ? member : member?.uid)
+                        .filter(Boolean)));
+                    if (!memberIds.includes(uid)) memberIds.push(uid);
+                    const adminIds = Array.from(new Set([
+                        freshGroup.createdBy,
+                        ...(freshGroup.adminIds || []),
+                        ...oldMembers.filter(member => member?.role === 'admin').map(member => member.uid)
+                    ].filter(Boolean)));
+                    freshGroup = { ...freshGroup, memberIds, adminIds, memberCount: memberIds.length };
+                    updateDoc(doc(db, 'groups', group.id), {
+                        memberIds, adminIds, memberCount: memberIds.length
+                    }).catch(error => console.warn('[Group] Membership migration failed:', error?.code || error));
+                }
             }
+        } catch (error) {
+            console.warn('[Group] Не удалось обновить данные/участников группы:', error?.code || error);
         }
-    } catch (err) {
-        console.warn('[Group] Не удалось обновить данные/участников группы:', err);
-    }
 
-    uiState.currentGroup = freshGroup;
-    uiState.currentChat = null;
-    uiState.currentChannel = null;
-    uiState.currentChatId = `group_${freshGroup.id}`;
-    const chatSettingsButton = document.getElementById('chatSettingsBtn');
-    if (chatSettingsButton) chatSettingsButton.style.display = 'inline-flex';
+        if (selectionId !== chatSelectionSequence || authState.user?.uid !== uid) return;
+        uiState.currentGroup = freshGroup;
+        renderChatHeader();
 
-    const savedKey = await DB.getChatKey(uiState.currentChatId);
-    uiState.sedaSessionReady = !!(savedKey?.startsWith('SEDAKEY:') && true);
-    uiState.currentChatKey = savedKey;
-
-    renderChatHeader();
-    try {
-        const ids = freshGroup.memberIds || (Array.isArray(freshGroup.members) ? freshGroup.members.map(m => typeof m === 'string' ? m : m?.uid).filter(Boolean) : []);
-        prefetchOfflineDeviceKeys(ids.filter(memberUid => memberUid !== authState.user.uid)).catch(error =>
+        const ids = freshGroup.memberIds || (Array.isArray(freshGroup.members)
+            ? freshGroup.members.map(member => typeof member === 'string' ? member : member?.uid).filter(Boolean)
+            : []);
+        prefetchOfflineDeviceKeys(ids.filter(memberUid => memberUid !== uid)).catch(error =>
             console.warn('[SEDA offline] Group device-key prefetch failed:', error?.code || error)
         );
-        await ensureMessageThread(uiState.currentChatId, {
-            kind: 'group',
-            resourceId: freshGroup.id,
-            memberIds: ids,
-            adminIds: freshGroup.adminIds || (Array.isArray(freshGroup.members) ? freshGroup.members.filter(m => m?.role === 'admin').map(m => m.uid) : []),
-            createdBy: freshGroup.createdBy
-        });
-    } catch (err) {
-        console.error('[Messages] Не удалось подготовить группу:', err);
-        showToast('Не удалось подготовить историю группы. Проверьте права Firestore.', 'error', 4000);
-    }
-    document.getElementById('chatInputArea').style.display = 'flex';
-    document.getElementById('clearChatBtn').style.display = 'inline-block';
-    document.getElementById('deleteChatBtn').style.display = 'none';
 
-    moveToChatOnMobile();
+        try {
+            await ensureMessageThread(chatId, {
+                kind: 'group',
+                resourceId: freshGroup.id,
+                memberIds: ids,
+                adminIds: freshGroup.adminIds || (Array.isArray(freshGroup.members)
+                    ? freshGroup.members.filter(member => member?.role === 'admin').map(member => member.uid)
+                    : []),
+                createdBy: freshGroup.createdBy
+            });
+        } catch (error) {
+            console.error('[Messages] Не удалось подготовить группу:', error);
+            showToast('Не удалось подготовить историю группы. Проверьте права Firestore.', 'error', 4000);
+        }
+    })();
+
+    const savedKey = await DB.getChatKey(chatId).catch(error => {
+        console.warn('[SEDA] Group key cache unavailable:', error?.message || error);
+        return null;
+    });
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+    uiState.sedaSessionReady = !!savedKey?.startsWith('SEDAKEY:');
+    uiState.currentChatKey = savedKey;
+
+    // Give Firestore a short opportunity to validate/create the parent document,
+    // but never leave the user staring at the chat list while it is doing so.
+    let threadTimer;
+    await Promise.race([
+        refreshGroupAndThread,
+        new Promise(resolve => { threadTimer = setTimeout(resolve, 2500); })
+    ]).finally(() => clearTimeout(threadTimer));
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+
     await loadMessages();
-    startChatMetaListener();
+    if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
+        startChatMetaListener();
+    }
 }
 
 export async function selectChannel(channel) {
-    if (!channel?.id || !authState.user?.uid) return;
+    const uid = authState.user?.uid;
+    if (!channel?.id || !uid) return;
     closeCurrentSubscriptions();
-    ++chatSelectionSequence;
+    const selectionId = ++chatSelectionSequence;
+    const chatId = `channel_${channel.id}`;
 
-    // Navigate before waiting for the channel document; the remote membership
-    // check only decides which controls become available after the screen opens.
+    // Show the channel history immediately. Publishing stays disabled until the
+    // authoritative channel document confirms this account's admin membership.
     uiState.currentChannel = channel;
     uiState.currentChat = null;
     uiState.currentGroup = null;
-    uiState.currentChatId = `channel_${channel.id}`;
+    uiState.currentChatId = chatId;
     uiState.sedaSessionReady = false;
     uiState.currentChatKey = null;
-    const initialSettingsButton = document.getElementById('chatSettingsBtn');
-    if (initialSettingsButton) initialSettingsButton.style.display = channel.isAdmin ? 'inline-flex' : 'none';
+    const settingsButton = document.getElementById('chatSettingsBtn');
+    if (settingsButton) settingsButton.style.display = 'none';
     document.getElementById('chatInputArea').style.display = 'none';
     document.getElementById('clearChatBtn').style.display = 'none';
     document.getElementById('deleteChatBtn').style.display = 'none';
@@ -2016,72 +2037,72 @@ export async function selectChannel(channel) {
     if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Загрузка сообщений…</div>';
     moveToChatOnMobile();
 
-    let freshChannel = channel;
-    try {
-        const channelSnap = await getDoc(doc(db, 'channels', channel.id));
-        if (channelSnap.exists()) {
-            const remote = channelSnap.data();
-            freshChannel = {
-                ...channel,
-                ...remote,
-                id: channel.id,
-                isAdmin: (Array.isArray(remote.admins) && remote.admins.includes(authState.user.uid))
-                    || remote.createdBy === authState.user.uid
-            };
+    const refreshChannelAndThread = (async () => {
+        let freshChannel = channel;
+        try {
+            const channelSnap = await getDoc(doc(db, 'channels', channel.id));
+            if (channelSnap.exists()) {
+                const remote = channelSnap.data();
+                freshChannel = {
+                    ...channel,
+                    ...remote,
+                    id: channel.id,
+                    isAdmin: (Array.isArray(remote.admins) && remote.admins.includes(uid))
+                        || remote.createdBy === uid
+                };
+            }
+        } catch (error) {
+            console.warn('[Channel] Не удалось обновить данные канала:', error?.code || error);
         }
-    } catch (err) {
-        console.warn('[Channel] Не удалось обновить данные канала:', err);
-    }
 
-    uiState.currentChannel = freshChannel;
-    uiState.currentChat = null;
-    uiState.currentGroup = null;
-    uiState.currentChatId = `channel_${freshChannel.id}`;
-    const chatSettingsButton = document.getElementById('chatSettingsBtn');
-    if (chatSettingsButton) chatSettingsButton.style.display = freshChannel.isAdmin ? 'inline-flex' : 'none';
-    uiState.sedaSessionReady = false;
-    uiState.currentChatKey = null;
+        if (selectionId !== chatSelectionSequence || authState.user?.uid !== uid) return;
+        uiState.currentChannel = freshChannel;
+        renderChatHeader();
+        if (settingsButton) settingsButton.style.display = freshChannel.isAdmin ? 'inline-flex' : 'none';
+        document.getElementById('clearChatBtn').style.display = freshChannel.isAdmin ? 'inline-block' : 'none';
 
-    try {
-        const channelMembers = Array.isArray(freshChannel.members) ? freshChannel.members : [authState.user.uid];
+        if (freshChannel.isAdmin) {
+            document.getElementById('chatInputArea').style.display = 'flex';
+            document.getElementById('messageInput').disabled = false;
+            document.getElementById('chatSend').disabled = false;
+            document.getElementById('messageInput').placeholder = 'Публикация в канале...';
+        } else {
+            document.getElementById('chatInputArea').style.display = 'none';
+        }
+
+        const channelMembers = Array.isArray(freshChannel.members) ? freshChannel.members : [uid];
         const channelRecipientUids = [
             ...channelMembers,
             ...(Array.isArray(freshChannel.memberIds) ? freshChannel.memberIds : []),
             ...(Array.isArray(freshChannel.admins) ? freshChannel.admins : [])
         ].map(member => typeof member === 'string' ? member : member?.uid)
-         .filter(memberUid => memberUid && memberUid !== authState.user.uid);
+         .filter(memberUid => memberUid && memberUid !== uid);
         prefetchOfflineDeviceKeys(channelRecipientUids).catch(error =>
             console.warn('[SEDA offline] Channel device-key prefetch failed:', error?.code || error)
         );
-        await ensureMessageThread(uiState.currentChatId, {
-            kind: 'channel',
-            resourceId: freshChannel.id,
-            memberIds: channelMembers,
-            adminIds: freshChannel.admins || [],
-            createdBy: freshChannel.createdBy
-        });
-    } catch (err) {
-        console.error('[Messages] Не удалось подготовить канал:', err);
-        showToast('Не удалось подготовить историю канала. Проверьте права Firestore.', 'error', 4000);
-    }
 
-    renderChatHeader();
-    document.getElementById('clearChatBtn').style.display = freshChannel.isAdmin ? 'inline-block' : 'none';
-    document.getElementById('deleteChatBtn').style.display = 'none';
+        try {
+            await ensureMessageThread(chatId, {
+                kind: 'channel',
+                resourceId: freshChannel.id,
+                memberIds: channelMembers,
+                adminIds: freshChannel.admins || [],
+                createdBy: freshChannel.createdBy
+            });
+        } catch (error) {
+            console.error('[Messages] Не удалось подготовить канал:', error);
+            showToast('Не удалось подготовить историю канала. Проверьте права Firestore.', 'error', 4000);
+        }
+    })();
 
-    if (freshChannel.isAdmin) {
-        document.getElementById('chatInputArea').style.display = 'flex';
-        document.getElementById('messageInput').disabled = false;
-        document.getElementById('chatSend').disabled = false;
-        document.getElementById('messageInput').placeholder = 'Публикация в канале...';
-    } else {
-        document.getElementById('chatInputArea').style.display = 'none';
-    }
-
-    moveToChatOnMobile();
+    let threadTimer;
+    await Promise.race([
+        refreshChannelAndThread,
+        new Promise(resolve => { threadTimer = setTimeout(resolve, 2500); })
+    ]).finally(() => clearTimeout(threadTimer));
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
     await loadMessages();
 }
-
 function renderChatHeader() {
     const c = uiState.currentChat;
     const g = uiState.currentGroup;
