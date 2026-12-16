@@ -88,7 +88,10 @@ self.addEventListener('notificationclick', (event) => {
                     }
                 }
                 if (clients.openWindow) {
-                    return clients.openWindow(targetUrl);
+                    const openUrl = new URL(targetUrl);
+                    if (data.chatId) openUrl.searchParams.set('chat', data.chatId);
+                    if (data.senderId) openUrl.searchParams.set('from', data.senderId);
+                    return clients.openWindow(openUrl.href);
                 }
             })
     );

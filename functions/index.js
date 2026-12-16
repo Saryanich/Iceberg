@@ -122,23 +122,23 @@ async function sendRecipientNotification(messageId, chatId, senderUid, recipient
 
     const isAttachment = message.mediaEncrypted === true || !!message.attachment
       || ['photo', 'video', 'audio', 'file'].includes(message.type);
+    // Data-only on purpose. With a `notification` block the Firebase Web SDK
+    // displays its own notification AND runs onBackgroundMessage, which showed
+    // every push twice and swallowed the click (the SDK stops propagation, so
+    // the chat was never selected). The service worker renders one notification.
     const response = await messaging.sendEachForMulticast({
       tokens,
-      notification: {
-        title: 'Айсберг',
-        body: isAttachment ? 'Новое зашифрованное вложение' : 'Новое зашифрованное сообщение'
-      },
       data: {
         type: 'ICEBERG_NEW_MESSAGE',
+        title: 'Айсберг',
+        body: isAttachment ? 'Новое зашифрованное вложение' : 'Новое зашифрованное сообщение',
         chatId: String(chatId),
         messageId: String(messageId),
         senderId: String(senderUid),
         url: 'https://saryanich.github.io/Iceberg/'
       },
       webpush: {
-        headers: { Urgency: 'high' },
-        notification: { tag: 'iceberg-' + messageId },
-        fcmOptions: { link: 'https://saryanich.github.io/Iceberg/' }
+        headers: { Urgency: 'high', TTL: '86400' }
       }
     });
 
@@ -203,12 +203,15 @@ exports.notifyIcebergMessage = onDocumentWritten(
     if (!senderUid || message?.type === 'system') return;
 
     const threadSnap = await db.doc('messages/' + chatId).get();
-    if (!threadSnap.exists) {
+    const isDirectById = String(chatId).startsWith('sedaultra_');
+    if (!threadSnap.exists && !isDirectById) {
       logger.warn('Message has no parent thread', { chatId, messageId });
       return;
     }
 
-    const recipients = await getRecipientUids(threadSnap.data() || {}, senderUid, chatId);
+    // Direct chat IDs carry both UIDs, so a missing or late thread document
+    // (created after the first message, or failed offline) must not lose the push.
+    const recipients = await getRecipientUids(threadSnap.exists ? (threadSnap.data() || {}) : {}, senderUid, chatId);
     if (!recipients.length) {
       logger.warn('No valid recipients for message', { chatId, messageId });
       return;

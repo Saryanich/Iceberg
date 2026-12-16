@@ -285,7 +285,36 @@ async function syncPublicProfile(user = authState.user, profile = authState.user
     await setDoc(doc(db, 'public_profiles', user.uid), publicProfile);
 }
 
+// ---- Диагностика запуска: шаги и длительность видны в панели «Показать ошибки» ----
+function bootTrace(step, startedAt) {
+    const ms = startedAt ? ' · ' + Math.round(performance.now() - startedAt) + ' мс' : '';
+    window.__icebergAddDiagnostic?.('Запуск', step + ms);
+}
+
+function withTimeout(promise, ms, label) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Тайм-аут шага «' + label + '» (' + ms + ' мс)')), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// Второстепенный шаг запуска: ошибка или зависание фиксируются в диагностике,
+// но уже проверенный профиль не блокируется и интерфейс открывается.
+async function softBootStep(label, run, ms = 10000) {
+    const startedAt = performance.now();
+    try {
+        await withTimeout(Promise.resolve().then(run), ms, label);
+        bootTrace('✓ ' + label, startedAt);
+    } catch (error) {
+        console.warn('[bootMessenger] ' + label + ':', error?.code || error?.message || error);
+        bootTrace('✗ ' + label + ': ' + (error?.code || error?.message || error), startedAt);
+    }
+}
+
 async function bootMessenger(user, userData) {
+    const bootStartedAt = performance.now();
+    bootTrace('bootMessenger: старт (' + (user?.uid ? user.uid.slice(0, 6) + '…' : 'нет uid') + ')');
     try {
         authState.user = user;
         if (userData) authState.userData = userData;
@@ -294,6 +323,7 @@ async function bootMessenger(user, userData) {
         // live user profile before opening the messenger UI or rendering stale lists.
         const freshUserData = await refreshUserDataFromServer(user.uid);
         authState.userData = freshUserData;
+        bootTrace('✓ профиль users/{uid} прочитан с сервера', bootStartedAt);
 
         syncPublicProfile(user, freshUserData).catch(err =>
             console.warn('[Public profile] Не удалось обновить публичный профиль:', err)
@@ -306,17 +336,15 @@ async function bootMessenger(user, userData) {
 
         // SEDA identity is local-first; a temporary registration failure must not
         // block normal login after the profile has been verified.
-        try {
-            await registerOfflineDevice(user.uid);
-        } catch (error) {
-            console.warn('[SEDA offline] Device registration postponed:', error?.code || error);
-        }
+        await softBootStep('registerOfflineDevice', () => registerOfflineDevice(user.uid), 8000);
 
-        // Wait for initial list rendering before declaring startup complete.
-        await loadChats();
+        // Lists load independently: a stalled cache or one failed query must not
+        // keep the already verified account on the loading screen.
+        await softBootStep('loadChats', () => loadChats());
         subscribeDirectChatUpdates();
-        await loadChannels();
-        await loadContacts();
+        await softBootStep('loadChannels', () => loadChannels());
+        await softBootStep('loadContacts', () => loadContacts());
+        bootTrace('bootMessenger: завершён', bootStartedAt);
 
         (async () => {
             const peers = new Set();
@@ -2198,6 +2226,26 @@ async function init() {
     // Allow Firebase Auth to restore its persisted session before treating startup as stalled.
     await waitForFirebaseAuthAndRoute();
     initialAuthRouting = false;
+
+    // Notification tap while the app was closed: sw passes ?chat=…&from=… in the URL.
+    try {
+        const params = new URLSearchParams(window.location.search);
+        const chatId = params.get('chat');
+        if (chatId) {
+            const senderId = params.get('from');
+            params.delete('chat');
+            params.delete('from');
+            const query = params.toString();
+            history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+            if (authState.user) {
+                setTimeout(() => window.dispatchEvent(new CustomEvent('iceberg:notification-click', {
+                    detail: { chatId, senderId }
+                })), 400);
+            }
+        }
+    } catch (error) {
+        console.warn('[Push] Не удалось разобрать ссылку уведомления:', error);
+    }
 
     if (localStorage.getItem('iceberg_app') === 'true') {
         localStorage.removeItem('iceberg_app');

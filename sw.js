@@ -4,8 +4,8 @@
 // ⚠️ ОБЯЗАТЕЛЬНО в корне репозитория (не в js/)
 // ==================================================================
 
-const CACHE_NAME = 'iceberg-v2.0.72';
-const RUNTIME_CACHE = 'iceberg-runtime-v2.0.71';
+const CACHE_NAME = 'iceberg-v2.0.73';
+const RUNTIME_CACHE = 'iceberg-runtime-v2.0.73';
 
 // Файлы, которые кэшируем при установке (app shell)
 const PRECACHE_URLS = [
@@ -152,13 +152,25 @@ async function cacheFirst(request) {
     }
 }
 
+function fetchWithTimeout(request, ms) {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Network timeout')), ms);
+        fetch(request).then(
+            response => { clearTimeout(timer); resolve(response); },
+            error => { clearTimeout(timer); reject(error); }
+        );
+    });
+}
+
 async function networkFirst(request) {
     try {
         const url = new URL(request.url);
         const isAppShell = url.origin === self.location.origin
             && (/\.(?:html|css|js|json)$/i.test(url.pathname) || request.mode === 'navigate');
         const networkRequest = isAppShell ? new Request(request, { cache: 'no-cache' }) : request;
-        const response = await fetch(networkRequest);
+        // On a stalled mobile connection fetch() can wait for minutes; fall back
+        // to the cached copy after 8 seconds instead of freezing the app shell.
+        const response = await fetchWithTimeout(networkRequest, 8000);
         if (response && response.ok && response.type !== 'opaque') {
             const cache = await caches.open(RUNTIME_CACHE);
             cache.put(request, response.clone());

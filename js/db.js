@@ -21,13 +21,39 @@ let _dbPromise = null;
 function openDB() {
     if (_dbPromise) return _dbPromise;
     _dbPromise = new Promise((resolve, reject) => {
-        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        let settled = false;
+        // iOS/WebKit can leave indexedDB.open() pending forever (blocked upgrade,
+        // storage being restored). A pending promise is invisible to every
+        // .catch() in the app, so convert it into an explicit failure.
+        const timer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            _dbPromise = null;
+            reject(new Error('Локальный кэш не ответил за 5 секунд'));
+        }, 5000);
+        let req;
+        try {
+            req = indexedDB.open(DB_NAME, DB_VERSION);
+        } catch (error) {
+            clearTimeout(timer);
+            settled = true;
+            _dbPromise = null;
+            reject(error);
+            return;
+        }
+        req.onblocked = () => console.warn('[DB] Открытие кэша заблокировано другим подключением');
         req.onerror = () => {
+            clearTimeout(timer);
+            if (settled) return;
+            settled = true;
             _dbPromise = null;
             reject(req.error || new Error('Не удалось открыть локальный кэш'));
         };
         req.onsuccess = () => {
+            clearTimeout(timer);
             const db = req.result;
+            if (settled) { db.close(); return; }
+            settled = true;
             db.onversionchange = () => {
                 db.close();
                 _dbPromise = null;
