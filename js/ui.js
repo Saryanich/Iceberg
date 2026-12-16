@@ -1907,8 +1907,26 @@ export async function selectChat(chat) {
     }, 100);
 }
 export async function selectGroup(group) {
-    if (!group?.id) return;
+    if (!group?.id || !authState.user?.uid) return;
     closeCurrentSubscriptions();
+    ++chatSelectionSequence;
+
+    // Show the selected group immediately; profile and thread reads continue below.
+    uiState.currentGroup = group;
+    uiState.currentChat = null;
+    uiState.currentChannel = null;
+    uiState.currentChatId = `group_${group.id}`;
+    uiState.currentChatKey = null;
+    uiState.sedaSessionReady = false;
+    const chatSettingsButton = document.getElementById('chatSettingsBtn');
+    if (chatSettingsButton) chatSettingsButton.style.display = 'inline-flex';
+    document.getElementById('chatInputArea').style.display = 'flex';
+    document.getElementById('clearChatBtn').style.display = 'inline-block';
+    document.getElementById('deleteChatBtn').style.display = 'none';
+    renderChatHeader();
+    const messagesArea = document.getElementById('messagesArea');
+    if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Загрузка сообщений…</div>';
+    moveToChatOnMobile();
 
     let freshGroup = group;
     try {
@@ -1976,8 +1994,27 @@ export async function selectGroup(group) {
 }
 
 export async function selectChannel(channel) {
-    if (!channel) return;
+    if (!channel?.id || !authState.user?.uid) return;
     closeCurrentSubscriptions();
+    ++chatSelectionSequence;
+
+    // Navigate before waiting for the channel document; the remote membership
+    // check only decides which controls become available after the screen opens.
+    uiState.currentChannel = channel;
+    uiState.currentChat = null;
+    uiState.currentGroup = null;
+    uiState.currentChatId = `channel_${channel.id}`;
+    uiState.sedaSessionReady = false;
+    uiState.currentChatKey = null;
+    const initialSettingsButton = document.getElementById('chatSettingsBtn');
+    if (initialSettingsButton) initialSettingsButton.style.display = channel.isAdmin ? 'inline-flex' : 'none';
+    document.getElementById('chatInputArea').style.display = 'none';
+    document.getElementById('clearChatBtn').style.display = 'none';
+    document.getElementById('deleteChatBtn').style.display = 'none';
+    renderChatHeader();
+    const messagesArea = document.getElementById('messagesArea');
+    if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Загрузка сообщений…</div>';
+    moveToChatOnMobile();
 
     let freshChannel = channel;
     try {
