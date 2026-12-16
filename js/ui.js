@@ -13,7 +13,7 @@ import {
 import * as DB from './db.js';
 import {
     encryptOfflineText, createOfflineMessageKey, encodeOfflineKeyEnvelope,
-    decryptOfflineMessage, isOfflineTextPayload, prefetchOfflineDeviceKeys
+    decryptOfflineMessage, isOfflineTextPayload, isOfflineKeyEnvelope, prefetchOfflineDeviceKeys
 } from './offline-keys.js';
 import { storage } from './config.js';
 import { ref as storageRef, getBytes, deleteObject } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
@@ -593,7 +593,7 @@ async function getDirectChatDisplayPreview(message, chatId, uid) {
         return typeLabels[message.type];
     }
 
-    if (message.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(message.text)) {
+    if (message.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(message.text) || isOfflineKeyEnvelope(message.keyEnvelope)) {
         try {
             const payload = isOfflineTextPayload(message.text) ? message.text : message.keyEnvelope;
             const opened = await decryptOfflineMessage(chatId, message.id, payload, uid);
@@ -779,6 +779,7 @@ export async function loadChats(forceRefresh = false) {
                         latestMessage.mediaEncrypted === true ||
                         latestMessage.cryptoVersion === 'SEDA_OFFLINE_1' ||
                         isOfflineTextPayload(latestMessage.text) ||
+                        isOfflineKeyEnvelope(latestMessage.keyEnvelope) ||
                         isSedaUltraPayload(latestMessage.text);
                     const safePreview = encrypted
                         ? (latestMessage.type === 'sticker' ? 'Стикер' : 'Сообщение')
@@ -2539,7 +2540,7 @@ async function renderMessage(msg) {
     let isDecrypted = false;
     let messageKey = null;
 
-    if (!msg.deleted && (msg.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(msg.text))) {
+    if (!msg.deleted && (msg.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(msg.text) || isOfflineKeyEnvelope(msg.keyEnvelope))) {
         try {
             const payload = isOfflineTextPayload(msg.text) ? msg.text : msg.keyEnvelope;
             const opened = await decryptOfflineMessage(
@@ -3640,7 +3641,7 @@ export async function startEdit(id, msgData) {
     if (!input || !chatId || msgData?.deleted) return;
 
     let displayText = msgData.text || '';
-    if (msgData.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(msgData.text)) {
+    if (msgData.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(msgData.text) || isOfflineKeyEnvelope(msgData.keyEnvelope)) {
         try {
             const payload = isOfflineTextPayload(msgData.text) ? msgData.text : msgData.keyEnvelope;
             const opened = await decryptOfflineMessage(chatId, id, payload, authState.user.uid);
@@ -3763,7 +3764,7 @@ export async function forwardMessage(id, msgData) {
 
             if (message.attachment?.transport === 'firestore-c2a-lite-v1' || message.attachment?.path) {
                 let attachmentKey = null;
-                if (message.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(message.text)) {
+                if (message.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(message.text) || isOfflineKeyEnvelope(message.keyEnvelope)) {
                     const payload = message.keyEnvelope || message.text;
                     const opened = await decryptOfflineMessage(sourceChatId, id, payload, senderUid);
                     attachmentKey = opened?.messageKey || null;
