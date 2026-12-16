@@ -2075,81 +2075,111 @@ async function clearAllMessages() {
 
 async function waitForFirebaseAuthAndRoute() {
     return new Promise((resolve) => {
-        let done = false;
+        let authResolved = false;
+        let finished = false;
+        let unsub = null;
 
-        const timeout = setTimeout(() => {
-            if (done) return;
-            done = true;
-            try { unsub(); } catch {}
-            showOfflineScreen('Ошибка подключения к серверу, попробуйте позже или проверьте подключение к интернету.');
+        const finish = () => {
+            if (finished) return false;
+            finished = true;
+            clearTimeout(startupTimeout);
+            try { unsub?.(); } catch {}
             resolve();
-        }, 12000);
+            return true;
+        };
 
-        const unsub = subscribeAuthState(async (user) => {
-            if (done) return;
-            done = true;
-            clearTimeout(timeout);
-            try { unsub(); } catch {}
+        // Cover the WHOLE restore + Firestore boot sequence, not only the
+        // initial Auth observer callback. Previously the timer was cleared
+        // as soon as Auth emitted a user, so a stalled Firestore read left
+        // the installed PWA on its blank loading shell forever.
+        const startupTimeout = setTimeout(() => {
+            if (finished) return;
+            console.error('[Startup] Auth/Firestore boot exceeded 25 seconds');
+            showOfflineScreen('Айсберг не успел загрузить профиль и данные с сервера за 25 секунд. Проверьте Firestore и нажмите «Повторить».');
+            finish();
+        }, 25000);
 
-            if (user) {
-                try {
-                    await collectDeviceInfo();
-                    await handleAuthLogin(user, {
-                        onSuccess: async (u, data) => {
-                            const booted = await bootMessenger(u, data);
-                            if (booted) { hideLoading(); showMessengerScreen(); }
-                            resolve();
-                        },
-                        onNeed2FA: () => {
-                            hideLoading();
-                            showAuthScreen();
-                            show2FAScreen();
-                            resolve();
-                        },
-                        onLocked: () => {
-                            hideLoading();
-                            document.getElementById('loginMode').style.display = 'none';
-                            document.getElementById('blockedMode').style.display = 'block';
-                            showAuthScreen();
-                            resolve();
-                        },
-                        onError: (msg) => {
-                            if (String(msg || '').includes('Подтвердите электронную почту')) {
-                                redirectToGlobalIdLogin();
-                            } else if (isConnectionFailure(msg)) {
-                                showOfflineScreen(/permission-denied|missing or insufficient permissions/i.test(String(msg || ''))
-                            ? 'Сервер Айсберга отклонил доступ к данным. Проверьте правила Firestore и нажмите «Повторить».'
-                            : (msg || 'Не удалось связаться с сервисами Айсберга. Проверьте интернет и попробуйте снова.'));
-                            } else {
-                                hideLoading();
-                                showAuthScreen();
-                                if (msg) showToast(msg, 'error');
-                            }
-                            resolve();
-                        }
-                    });
-                } catch (e) {
-                    console.warn('[waitForFirebaseAuthAndRoute] error:', e);
-                    if (!navigator.onLine || isConnectionFailure(e)) {
-                        showOfflineScreen(/permission-denied|missing or insufficient permissions/i.test(String(e?.message || ''))
-                            ? 'Сервер Айсберга отклонил доступ к данным. Проверьте правила Firestore и нажмите «Повторить». '
-                            : 'Ошибка подключения к серверу, попробуйте позже или проверьте подключение к интернету.');
-                    } else {
-                        hideLoading();
-                        showAuthScreen();
-                    }
-                    resolve();
-                }
-            } else {
-                // Нет активной Firebase-сессии — это обычное состояние нового/вышедшего пользователя,
-                // а не ошибка сети. Показываем экран входа и завершаем splash.
-                // Переход в Global ID выполняется только по нажатию кнопки после принятия документов.
+        unsub = subscribeAuthState(async (user) => {
+            if (authResolved || finished) return;
+            authResolved = true;
+            try { unsub?.(); } catch {}
+
+            if (!user) {
                 hideLoading();
                 showAuthScreen();
                 if (!navigator.onLine) {
                     showToast('Нет подключения к интернету. Можно повторить вход после восстановления сети.', 'error');
                 }
-                resolve();
+                finish();
+                return;
+            }
+
+            try {
+                await collectDeviceInfo();
+                if (finished) return;
+                await handleAuthLogin(user, {
+                    onSuccess: async (u, data) => {
+                        if (finished) return;
+                        const booted = await bootMessenger(u, data);
+                        if (finished) return;
+                        if (booted) {
+                            hideLoading();
+                            showMessengerScreen();
+                            finish();
+                        } else {
+                            // bootMessenger displays the detailed offline state.
+                            finish();
+                        }
+                    },
+                    onNeed2FA: () => {
+                        if (finished) return;
+                        hideLoading();
+                        showAuthScreen();
+                        show2FAScreen();
+                        finish();
+                    },
+                    onLocked: () => {
+                        if (finished) return;
+                        hideLoading();
+                        document.getElementById('loginMode').style.display = 'none';
+                        document.getElementById('blockedMode').style.display = 'block';
+                        showAuthScreen();
+                        finish();
+                    },
+                    onError: (msg) => {
+                        if (finished) return;
+                        if (String(msg || '').includes('Подтвердите электронную почту')) {
+                            finish();
+                            redirectToGlobalIdLogin();
+                        } else if (isConnectionFailure(msg)) {
+                            showOfflineScreen(/permission-denied|missing or insufficient permissions/i.test(String(msg || ''))
+                                ? 'Сервер Айсберга отклонил доступ к данным. Проверьте правила Firestore и нажмите «Повторить».'
+                                : (msg || 'Не удалось связаться с сервисами Айсберга. Проверьте интернет и попробуйте снова.'));
+                            finish();
+                        } else {
+                            hideLoading();
+                            showAuthScreen();
+                            if (msg) showToast(msg, 'error');
+                            finish();
+                        }
+                    }
+                });
+                // handleAuthLogin can return without invoking a callback only
+                // if an unexpected internal path is introduced later.
+                if (!finished && authState.user && authState.user.uid === user.uid && !authState.awaitingTwoFactor) {
+                    const booted = await bootMessenger(user, authState.userData);
+                    if (!finished) {
+                        if (booted) { hideLoading(); showMessengerScreen(); }
+                        finish();
+                    }
+                }
+            } catch (error) {
+                if (finished) return;
+                console.error('[Startup] Auth restore failed:', error);
+                showOfflineScreen(isConnectionFailure(error)
+                    ? 'Ошибка подключения к серверу. Проверьте Firestore и нажмите «Повторить».'
+                    : 'Не удалось восстановить сессию Айсберга. Нажмите «Повторить».');
+                finish();
             }
         });
     });
