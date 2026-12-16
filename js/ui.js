@@ -1846,8 +1846,13 @@ async function ensureMessageThread(chatId, membership) {
 }
 
 export async function selectChat(chat) {
-    if (!chat) return;
+    const uid = authState.user?.uid;
+    if (!chat?.uid || !uid) return;
+
     closeCurrentSubscriptions();
+    const selectionId = ++chatSelectionSequence;
+    const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
+
     prefetchOfflineDeviceKeys([chat.uid]).catch(error =>
         console.warn('[SEDA offline] Could not cache peer device keys:', error?.code || error)
     );
@@ -1855,21 +1860,52 @@ export async function selectChat(chat) {
     uiState.currentChat = chat;
     uiState.currentGroup = null;
     uiState.currentChannel = null;
+    uiState.currentChatId = chatId;
+    uiState.currentChatKey = null;
+    uiState.sedaSessionReady = false;
 
-    uiState.currentChatId='sedaultra_'+[authState.user.uid,chat.uid].sort().join('_');const cachedKey=await DB.getChatKey(uiState.currentChatId);const hasLocalKey=cachedKey?.startsWith('SEDAKEY:')===true;const keyReady=hasLocalKey&&await DB.isChatKeyShared(uiState.currentChatId);/* A locally stored key can decrypt older history even before the peer-confirmation flag is present. Keep the flag only as the send-readiness gate. */uiState.currentChatKey=hasLocalKey?cachedKey:null;uiState.sedaSessionReady=!!keyReady;renderChatHeader();try{await ensureMessageThread(uiState.currentChatId,{kind:'direct',participants:[chat.uid]});}catch(err){console.error('[Messages] Thread setup:',err);showToast('Не удалось подготовить историю чата. Проверьте права Firestore.','error',4000);}// Offline device-key envelopes do not require a live chat handshake.
+    // Switch the screen before any Firestore round-trip. Previously a slow
+    // thread/profile read could make chat rows appear completely unclickable.
+    renderChatHeader();
     document.getElementById('chatInputArea').style.display = 'flex';
     const chatSettingsButton = document.getElementById('chatSettingsBtn');
     if (chatSettingsButton) chatSettingsButton.style.display = 'none';
     document.getElementById('clearChatBtn').style.display = 'inline-block';
     document.getElementById('deleteChatBtn').style.display = 'inline-block';
-
+    const messagesArea = document.getElementById('messagesArea');
+    if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Загрузка сообщений…</div>';
     moveToChatOnMobile();
-    await markChatRead(chat);
-    await loadMessages();
-    startChatMetaListener(chat);
-    setTimeout(() => document.getElementById('messageInput')?.focus(), 100);
-}
 
+    // Creating/verifying the parent thread is required by Firestore Rules, but
+    // it must not block navigation. Existing chats can load immediately.
+    ensureMessageThread(chatId, { kind: 'direct', participants: [chat.uid] }).catch(error => {
+        console.error('[Messages] Thread setup:', error?.code || error);
+        showToast('Не удалось подготовить историю чата. Проверьте права Firestore.', 'error', 4000);
+    });
+
+    markChatRead(chat).catch(error =>
+        console.debug('[Messages] Could not update read state:', error?.code || error)
+    );
+
+    const cachedKey = await DB.getChatKey(chatId).catch(error => {
+        console.warn('[SEDA] Local chat key is unavailable:', error?.message || error);
+        return null;
+    });
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+
+    const hasLocalKey = cachedKey?.startsWith('SEDAKEY:') === true;
+    const keyReady = hasLocalKey && await DB.isChatKeyShared(chatId).catch(() => false);
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+    uiState.currentChatKey = hasLocalKey ? cachedKey : null;
+    uiState.sedaSessionReady = !!keyReady;
+
+    await loadMessages();
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+    startChatMetaListener(chat);
+    setTimeout(() => {
+        if (uiState.currentChatId === chatId) document.getElementById('messageInput')?.focus();
+    }, 100);
+}
 export async function selectGroup(group) {
     if (!group?.id) return;
     closeCurrentSubscriptions();
@@ -2124,6 +2160,7 @@ async function markChatRead(chat) {
 }
 
 let messageLoadVersion = 0;
+let chatSelectionSequence = 0;
 
 /**
  * Releases Firestore listeners and invalidates in-flight message rendering.
@@ -2197,8 +2234,16 @@ function messageTimestampMillis(message) {
 
 async function getHistoryClearedAt(chatId) {
     if (!authState.user?.uid || !chatId) return 0;
+    let timer = null;
     try {
-        const snap = await getDoc(doc(db, 'chat_clears', authState.user.uid, 'items', chatId));
+        // A stalled marker read must not leave the selected chat looking frozen.
+        // On timeout we fail closed rather than risk showing locally cleared history.
+        const snap = await Promise.race([
+            getDoc(doc(db, 'chat_clears', authState.user.uid, 'items', chatId)),
+            new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('Тайм-аут проверки истории (7 секунд)')), 7000);
+            })
+        ]);
         if (!snap.exists()) return 0;
         const value = snap.data().clearedAt;
         if (value && typeof value.toMillis === 'function') return value.toMillis();
@@ -2206,9 +2251,10 @@ async function getHistoryClearedAt(chatId) {
         const n = Number(value);
         return Number.isFinite(n) ? n : 0;
     } catch (err) {
-        console.warn('[History] Не удалось прочитать отметку очистки:', err);
-        // Fail closed: without the marker, cached old messages may be hidden history.
+        console.warn('[History] Не удалось проверить отметку очистки:', err?.code || err?.message || err);
         return null;
+    } finally {
+        if (timer) clearTimeout(timer);
     }
 }
 
