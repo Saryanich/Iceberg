@@ -1895,7 +1895,7 @@ export async function selectChat(chat) {
 
     // Creating/verifying the parent thread is required by Firestore Rules, but
     // it must not block navigation. Existing chats can load immediately.
-    ensureMessageThread(chatId, { kind: 'direct', participants: [chat.uid] }).catch(error => {
+    const threadTask = ensureMessageThread(chatId, { kind: 'direct', participants: [chat.uid] }).catch(error => {
         console.error('[Messages] Thread setup:', error?.code || error);
         showToast('Не удалось подготовить историю чата. Проверьте права Firestore.', 'error', 4000);
     });
@@ -1916,8 +1916,28 @@ export async function selectChat(chat) {
     uiState.currentChatKey = hasLocalKey ? cachedKey : null;
     uiState.sedaSessionReady = !!keyReady;
 
+    let threadTimedOut = false;
+    let threadTimer;
+    await Promise.race([
+        threadTask,
+        new Promise(resolve => {
+            threadTimer = setTimeout(() => {
+                threadTimedOut = true;
+                resolve();
+            }, 2500);
+        })
+    ]).finally(() => clearTimeout(threadTimer));
+
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
     await loadMessages();
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+    if (threadTimedOut) {
+        threadTask.then(() => {
+            if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
+                loadMessages().catch(error => console.warn('[Messages] Retry after thread setup:', error?.code || error));
+            }
+        });
+    }
     startChatMetaListener(chat);
     setTimeout(() => {
         if (uiState.currentChatId === chatId) document.getElementById('messageInput')?.focus();
@@ -2016,17 +2036,29 @@ export async function selectGroup(group) {
 
     // Give Firestore a short opportunity to validate/create the parent document,
     // but never leave the user staring at the chat list while it is doing so.
+    let refreshTimedOut = false;
     let threadTimer;
     await Promise.race([
         refreshGroupAndThread,
-        new Promise(resolve => { threadTimer = setTimeout(resolve, 2500); })
+        new Promise(resolve => {
+            threadTimer = setTimeout(() => {
+                refreshTimedOut = true;
+                resolve();
+            }, 2500);
+        })
     ]).finally(() => clearTimeout(threadTimer));
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
 
     await loadMessages();
-    if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
-        startChatMetaListener();
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+    if (refreshTimedOut) {
+        refreshGroupAndThread.then(() => {
+            if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
+                loadMessages().catch(error => console.warn('[Messages] Group retry after thread setup:', error?.code || error));
+            }
+        });
     }
+    startChatMetaListener();
 }
 
 export async function selectChannel(channel) {
@@ -2112,13 +2144,27 @@ export async function selectChannel(channel) {
         }
     })();
 
+    let refreshTimedOut = false;
     let threadTimer;
     await Promise.race([
         refreshChannelAndThread,
-        new Promise(resolve => { threadTimer = setTimeout(resolve, 2500); })
+        new Promise(resolve => {
+            threadTimer = setTimeout(() => {
+                refreshTimedOut = true;
+                resolve();
+            }, 2500);
+        })
     ]).finally(() => clearTimeout(threadTimer));
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
     await loadMessages();
+    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+    if (refreshTimedOut) {
+        refreshChannelAndThread.then(() => {
+            if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
+                loadMessages().catch(error => console.warn('[Messages] Channel retry after thread setup:', error?.code || error));
+            }
+        });
+    }
 }
 function renderChatHeader() {
     const c = uiState.currentChat;
