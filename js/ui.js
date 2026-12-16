@@ -2334,7 +2334,8 @@ async function renderMessage(msg) {
     if (msg.pending) div.classList.add('sending');
 
     let displayText = msg.deleted ? '🗑 Удалено' : (msg.text || '');
-    const isEncrypted = !msg.deleted && (msg.encrypted === true || msg.mediaEncrypted === true || msg.cryptoVersion === 'SEDA_OFFLINE_1');
+    // The SEDA prefix is authoritative even when an older sender omitted the encrypted flag.
+    const isEncrypted = !msg.deleted && (msg.encrypted === true || msg.mediaEncrypted === true || msg.cryptoVersion === 'SEDA_OFFLINE_1' || isSedaUltraPayload(msg.text));
     let isDecrypted = false;
     let messageKey = null;
 
@@ -2359,15 +2360,24 @@ async function renderMessage(msg) {
             displayText = msg.type === 'text' ? '[Не удалось открыть сообщение]' : '';
         }
     } else if (!msg.deleted && isEncrypted && msg.text) {
-        if (uiState.currentChatKey && isSedaUltraPayload(msg.text)) {
-            const decrypted = await sedaUltraDecrypt(msg.text, uiState.currentChatKey);
-            if (decrypted !== null) {
-                displayText = decrypted;
-                isDecrypted = true;
-                messageKey = uiState.currentChatKey;
-                div.classList.add('message-seda');
+        if (isSedaUltraPayload(msg.text)) {
+            const chatIdAtRender = uiState.currentChatId;
+            const localKey = uiState.currentChatKey ||
+                await DB.getChatKey(chatIdAtRender).catch(() => null);
+            if (localKey?.startsWith('SEDAKEY:')) {
+                const decrypted = await sedaUltraDecrypt(msg.text, localKey);
+                if (decrypted !== null) {
+                    displayText = decrypted;
+                    isDecrypted = true;
+                    messageKey = localKey;
+                    div.classList.add('message-seda');
+                    if (uiState.currentChatId === chatIdAtRender) uiState.currentChatKey = localKey;
+                } else {
+                    displayText = '[Не удалось открыть сообщение]';
+                }
             } else {
-                displayText = '[Не удалось открыть сообщение]';
+                displayText = '[Сообщение недоступно на этом устройстве]';
+                div.classList.add('message-seda');
             }
         } else {
             displayText = '[Сообщение недоступно на этом устройстве]';
