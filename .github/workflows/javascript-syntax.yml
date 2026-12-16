@@ -27,3 +27,46 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done < <(find . -type f -name '*.js' -not -path './node_modules/*' -print0)
+      - name: Package clean repository ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/iceberg-package
+          cat > .github/workflows/javascript-syntax.yml <<'WORKFLOW'
+          name: JavaScript syntax validation
+
+          on:
+            push:
+              branches: [main]
+            pull_request:
+              branches: [main]
+
+          permissions:
+            contents: read
+
+          jobs:
+            syntax:
+              runs-on: ubuntu-latest
+              steps:
+                - name: Checkout
+                  uses: actions/checkout@v4
+                - name: Set up Node.js
+                  uses: actions/setup-node@v4
+                  with:
+                    node-version: 22
+                - name: Check JavaScript syntax
+                  shell: bash
+                  run: |
+                    set -euo pipefail
+                    while IFS= read -r -d '' file; do
+                      echo "Checking $file"
+                      node --check "$file"
+                    done < <(find . -type f -name '*.js' -not -path './node_modules/*' -print0)
+          WORKFLOW
+          zip -qr /tmp/iceberg-package/Iceberg-main.zip . -x '.git/*'
+      - name: Upload repository ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Iceberg-main-source
+          path: /tmp/iceberg-package/Iceberg-main.zip
+          retention-days: 7
