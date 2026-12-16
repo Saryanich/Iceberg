@@ -32,12 +32,11 @@ export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence).catch(console.error);
 
-// iOS Safari and every iOS browser shell use WebKit. Firestore 10.8.0 has
-// a known Safari IndexedDB-cache stall that can leave the initial profile read
-// pending forever. Iceberg keeps its own IndexedDB cache for chats, messages and
-// SEDA keys, so use Firestore's memory cache on iOS to keep network reads alive.
-// Other browsers retain persistent multi-tab caching, with a safe memory fallback
-// when IndexedDB persistence is unavailable (private mode, quota or browser policy).
+// iOS browsers and installed PWAs share WebKit storage behavior. Use Firestore's
+// memory cache there so startup does not depend on IndexedDB persistence being
+// available or responsive. Iceberg's own IndexedDB cache remains responsible for
+// locally saved profiles, lists, messages and SEDA identities. Other browsers keep
+// persistent multi-tab Firestore caching with a memory fallback when unavailable.
 function isIOSWebKit() {
     if (typeof navigator === 'undefined') return false;
     return /iPhone|iPad|iPod/i.test(navigator.userAgent)
