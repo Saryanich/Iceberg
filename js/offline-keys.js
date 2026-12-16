@@ -123,27 +123,36 @@ async function refreshRegisteredDevices(uid) {
 async function listRegisteredDevices(uid, forceRefresh = false) {
     const cached = await DB.getCachedDeviceDirectory(uid).catch(() => null);
 
-    // Message sending uses the local directory first. Refresh it in the background
-    // so one Firestore round-trip per recipient does not delay every message.
-    if (!forceRefresh && Array.isArray(cached) && cached.length) {
-        if (navigator.onLine && Date.now() - (deviceDirectoryRefreshAt.get(uid) || 0) > 5 * 60 * 1000) {
-            refreshRegisteredDevices(uid).catch(error => {
-                console.warn('[SEDA offline] Background device-directory refresh failed:', error?.code || error);
-            });
+    // Reuse an in-flight refresh. Returning an older directory while a new
+    // device is being registered can omit its envelope from newly sent messages.
+    const activeRefresh = deviceDirectoryRefreshes.get(uid);
+    if (!forceRefresh && activeRefresh) {
+        try {
+            return await activeRefresh;
+        } catch (error) {
+            console.warn('[SEDA offline] In-flight device-directory refresh failed:', error?.code || error);
+            return Array.isArray(cached) ? cached.slice(0, MAX_DEVICES_PER_USER) : [];
         }
-        return cached.slice(0, MAX_DEVICES_PER_USER);
     }
 
     if (!navigator.onLine) {
         return Array.isArray(cached) ? cached.slice(0, MAX_DEVICES_PER_USER) : [];
     }
 
-    try {
-        return await refreshRegisteredDevices(uid);
-    } catch (error) {
-        console.warn('[SEDA offline] Device directory fetch failed; using cache:', error?.code || error);
-        return Array.isArray(cached) ? cached.slice(0, MAX_DEVICES_PER_USER) : [];
+    // After a browser/PWA restart the in-memory refresh timestamp is empty.
+    // Wait for one fresh server directory before encrypting to avoid missing
+    // devices that were registered in another browser context.
+    const refreshIsDue = Date.now() - (deviceDirectoryRefreshAt.get(uid) || 0) > 5 * 60 * 1000;
+    if (forceRefresh || refreshIsDue || !Array.isArray(cached)) {
+        try {
+            return await refreshRegisteredDevices(uid);
+        } catch (error) {
+            console.warn('[SEDA offline] Device directory fetch failed; using cache:', error?.code || error);
+            return Array.isArray(cached) ? cached.slice(0, MAX_DEVICES_PER_USER) : [];
+        }
     }
+
+    return cached.slice(0, MAX_DEVICES_PER_USER);
 }
 
 export async function prefetchOfflineDeviceKeys(userIds = []) {
