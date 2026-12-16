@@ -2164,15 +2164,6 @@ async function waitForFirebaseAuthAndRoute() {
                         }
                     }
                 });
-                // handleAuthLogin can return without invoking a callback only
-                // if an unexpected internal path is introduced later.
-                if (!finished && authState.user && authState.user.uid === user.uid && !authState.awaitingTwoFactor) {
-                    const booted = await bootMessenger(user, authState.userData);
-                    if (!finished) {
-                        if (booted) { hideLoading(); showMessengerScreen(); }
-                        finish();
-                    }
-                }
             } catch (error) {
                 if (finished) return;
                 console.error('[Startup] Auth restore failed:', error);
