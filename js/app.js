@@ -291,6 +291,8 @@ function bootTrace(step, startedAt) {
     window.__icebergAddDiagnostic?.('Запуск', step + ms);
 }
 
+bootTrace('Модуль js/app.js загружен');
+
 function withTimeout(promise, ms, label) {
     let timer;
     const timeout = new Promise((_, reject) => {
@@ -2204,7 +2206,8 @@ async function waitForFirebaseAuthAndRoute() {
     });
 }
 
-async function init() {
+async function initializeAppFlow() {
+    bootTrace('Инициализация приложения: начало');
     const isMobile = window.matchMedia?.('(max-width: 768px)').matches;
     const lowMemory = Number(navigator.deviceMemory || 0) > 0 && navigator.deviceMemory <= 4;
     const lowCpu = Number(navigator.hardwareConcurrency || 0) > 0 && navigator.hardwareConcurrency <= 4;
@@ -2214,18 +2217,23 @@ async function init() {
     loadTheme();
     initParticles();
 
-    registerServiceWorkers().catch(e => console.warn('[SW]', e));
+    registerServiceWorkers().then(() => {
+        bootTrace('Service Workers: регистрация завершена');
+    }).catch(e => console.warn('[SW]', e));
 
     bindUIEvents();
     setup2FAInputs();
     setupAuthSyncEvents();
     setupAuthState();
+    bootTrace('Обработчики интерфейса подключены');
 
     // Even in airplane mode, allow Firebase to restore its locally persisted session.
     // handleAuthLogin() can then use the previously cached profile and offline chat data.
     // Allow Firebase Auth to restore its persisted session before treating startup as stalled.
+    bootTrace('Ожидание восстановления Firebase Auth');
     await waitForFirebaseAuthAndRoute();
     initialAuthRouting = false;
+    bootTrace('Первичная маршрутизация авторизации завершена');
 
     // Notification tap while the app was closed: sw passes ?chat=…&from=… in the URL.
     try {
@@ -2258,6 +2266,17 @@ async function init() {
                 msg.style.display = 'block';
             }
         }, 5500);
+    }
+    bootTrace('Инициализация приложения: завершена');
+}
+
+async function init() {
+    try {
+        await initializeAppFlow();
+    } catch (error) {
+        console.error('[Startup] Ошибка инициализации приложения:', error);
+        bootTrace('Критическая ошибка инициализации: ' + (error?.code || error?.message || error));
+        showOfflineScreen('Не удалось запустить Айсберг. Откройте диагностику и передайте код ошибки.');
     }
 }
 
