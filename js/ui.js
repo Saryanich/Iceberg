@@ -593,7 +593,7 @@ async function getDirectChatDisplayPreview(message, chatId, uid) {
         return typeLabels[message.type];
     }
 
-    if (message.cryptoVersion === 'SEDA_OFFLINE_1') {
+    if (message.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(message.text)) {
         try {
             const payload = isOfflineTextPayload(message.text) ? message.text : message.keyEnvelope;
             const opened = await decryptOfflineMessage(chatId, message.id, payload, uid);
@@ -2480,7 +2480,7 @@ async function renderMessage(msg) {
     let isDecrypted = false;
     let messageKey = null;
 
-    if (!msg.deleted && msg.cryptoVersion === 'SEDA_OFFLINE_1') {
+    if (!msg.deleted && (msg.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(msg.text))) {
         try {
             const payload = isOfflineTextPayload(msg.text) ? msg.text : msg.keyEnvelope;
             const opened = await decryptOfflineMessage(
