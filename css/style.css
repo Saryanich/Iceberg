@@ -5177,7 +5177,10 @@ select {
         max-height: none !important;
         margin: 0 !important;
         padding: 0 !important;
-        display: flex !important;
+        /* Keep visibility controlled by showMessengerScreen()/showAuthScreen().
+           !important here overrode the inline display:none and exposed an empty
+           messenger shell even when Firebase Auth had no signed-in user. */
+        display: flex;
         overflow: hidden !important;
         background: var(--bg-primary) !important;
     }
