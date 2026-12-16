@@ -2476,7 +2476,11 @@ async function renderMessage(msg) {
 
     let displayText = msg.deleted ? '🗑 Удалено' : (msg.text || '');
     // The SEDA prefix is authoritative even when an older sender omitted the encrypted flag.
-    const isEncrypted = !msg.deleted && (msg.encrypted === true || msg.mediaEncrypted === true || msg.cryptoVersion === 'SEDA_OFFLINE_1' || isSedaUltraPayload(msg.text));
+    const isEncrypted = !msg.deleted && (
+        msg.encrypted === true || msg.mediaEncrypted === true ||
+        msg.cryptoVersion === 'SEDA_OFFLINE_1' ||
+        isOfflineTextPayload(msg.text) || isSedaUltraPayload(msg.text)
+    );
     let isDecrypted = false;
     let messageKey = null;
 
@@ -3581,7 +3585,7 @@ export async function startEdit(id, msgData) {
     if (!input || !chatId || msgData?.deleted) return;
 
     let displayText = msgData.text || '';
-    if (msgData.cryptoVersion === 'SEDA_OFFLINE_1') {
+    if (msgData.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(msgData.text)) {
         try {
             const payload = isOfflineTextPayload(msgData.text) ? msgData.text : msgData.keyEnvelope;
             const opened = await decryptOfflineMessage(chatId, id, payload, authState.user.uid);
@@ -3704,7 +3708,7 @@ export async function forwardMessage(id, msgData) {
 
             if (message.attachment?.transport === 'firestore-c2a-lite-v1' || message.attachment?.path) {
                 let attachmentKey = null;
-                if (message.cryptoVersion === 'SEDA_OFFLINE_1') {
+                if (message.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(message.text)) {
                     const payload = message.keyEnvelope || message.text;
                     const opened = await decryptOfflineMessage(sourceChatId, id, payload, senderUid);
                     attachmentKey = opened?.messageKey || null;
