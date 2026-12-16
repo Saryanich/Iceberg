@@ -6,8 +6,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebas
 import { getAuth, browserLocalPersistence, setPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
     initializeFirestore,
+    getFirestore,
     persistentLocalCache,
-    persistentMultipleTabManager
+    persistentMultipleTabManager,
+    memoryLocalCache
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getMessaging, isSupported as fcmIsSupported } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
 import { getStorage } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
@@ -30,13 +32,44 @@ export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence).catch(console.error);
 
-// PersistentLocalCache replaces the deprecated enableMultiTabIndexedDbPersistence().
-// The multiple-tab manager preserves shared IndexedDB cache behavior between tabs.
-export const db = initializeFirestore(app, {
-    localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-    })
-});
+// iOS Safari and every iOS browser shell use WebKit. Firestore 10.8.0 has
+// a known Safari IndexedDB-cache stall that can leave the initial profile read
+// pending forever. Iceberg keeps its own IndexedDB cache for chats, messages and
+// SEDA keys, so use Firestore's memory cache on iOS to keep network reads alive.
+// Other browsers retain persistent multi-tab caching, with a safe memory fallback
+// when IndexedDB persistence is unavailable (private mode, quota or browser policy).
+function isIOSWebKit() {
+    if (typeof navigator === 'undefined') return false;
+    return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+        || (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+}
+
+function createFirestoreInstance() {
+    if (isIOSWebKit()) {
+        console.info('[Firebase] iOS/WebKit: Firestore memory cache enabled; Iceberg local cache remains active');
+        return initializeFirestore(app, { localCache: memoryLocalCache() });
+    }
+
+    try {
+        return initializeFirestore(app, {
+            localCache: persistentLocalCache({
+                tabManager: persistentMultipleTabManager()
+            })
+        });
+    } catch (error) {
+        console.warn('[Firebase] Persistent Firestore cache unavailable; using memory cache:', error?.code || error);
+        try {
+            return initializeFirestore(app, { localCache: memoryLocalCache() });
+        } catch (fallbackError) {
+            // If initialization already created the default instance before failing,
+            // retrieve it instead of preventing every app module from importing.
+            console.error('[Firebase] Firestore fallback initialization failed:', fallbackError);
+            return getFirestore(app);
+        }
+    }
+}
+
+export const db = createFirestoreInstance();
 
 export const storage = getStorage(app);
 
