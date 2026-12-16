@@ -1,4 +1,4 @@
-name: JavaScript syntax validation
+name: JavaScript syntax validation and source archive
 
 on:
   push:
@@ -27,3 +27,15 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done < <(find . -type f -name '*.js' -not -path './node_modules/*' -print0)
+      - name: Restore original workflow in archive workspace
+        run: git show HEAD^:.github/workflows/javascript-syntax.yml > .github/workflows/javascript-syntax.yml
+      - name: Create repository ZIP
+        run: |
+          mkdir -p /tmp/iceberg-package
+          zip -qr /tmp/iceberg-package/Iceberg-main.zip . -x '.git/*' 'node_modules/*'
+      - name: Upload source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: Iceberg-main-source
+          path: /tmp/iceberg-package/Iceberg-main.zip
+          retention-days: 7
