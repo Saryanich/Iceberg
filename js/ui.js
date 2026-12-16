@@ -1543,10 +1543,16 @@ export async function loadGroups() {
                     const legacySnap = await getDoc(doc(db, 'groups', legacy.id));
                     if (!legacySnap.exists()) return null;
                     const data = legacySnap.data();
-                    if ((Array.isArray(data.memberIds) && data.memberIds.includes(uid)) ||
-                        (!Array.isArray(data.memberIds) && data.createdBy === uid)) {
-                        return { ...data, id: legacy.id };
-                    }
+                    const legacyMembers = Array.isArray(data.members) ? data.members : [];
+                    const memberIds = Array.isArray(data.memberIds) ? data.memberIds : [];
+                    const adminIds = Array.isArray(data.adminIds) ? data.adminIds : [];
+                    const isMember = memberIds.includes(uid)
+                        || adminIds.includes(uid)
+                        || legacyMembers.some(member =>
+                            member === uid || (member && typeof member === 'object' && member.uid === uid)
+                        )
+                        || data.createdBy === uid;
+                    if (isMember) return { ...data, id: legacy.id };
                 } catch (error) {
                     console.debug('[Groups] Legacy membership verification failed:', error?.code || '');
                 }
@@ -1674,7 +1680,9 @@ export async function loadChannels() {
                 const memberIds = Array.isArray(data.memberIds) ? data.memberIds : [];
                 const isMember = members.some(member =>
                     member === uid || (member && typeof member === 'object' && member.uid === uid)
-                ) || memberIds.includes(uid) || data.createdBy === uid;
+                ) || memberIds.includes(uid)
+                    || (Array.isArray(data.admins) && data.admins.includes(uid))
+                    || data.createdBy === uid;
                 if (!isMember) return null;
                 return {
                     ...data,
