@@ -1167,15 +1167,9 @@ function renderContactItem(contact) {
 
 // Build a safe contact profile from the public projection rather than reading another
 // user's private /users document.
-export async function showContactCard(contact) {
+export async function showContactCard(contact, refreshProfile = true) {
     if (!contact?.uid) return;
-    let profile = { ...contact };
-    try {
-        const snap = await getDoc(doc(db, 'public_profiles', contact.uid));
-        if (snap.exists()) profile = { ...profile, ...snap.data(), uid: contact.uid };
-    } catch (err) {
-        console.warn('[Contact card] Public profile unavailable:', err);
-    }
+    const profile = { ...contact };
 
     let modal = document.getElementById('contactCardModal');
     if (!modal) {
@@ -1243,7 +1237,21 @@ export async function showContactCard(contact) {
     };
     actions.append(chatButton);
     body.append(top, avatar, name, gid, mood, hint, actions);
+    modal.dataset.contactUid = profile.uid;
     modal.classList.add('active');
+
+    // Render from the saved contact immediately. Refresh the public projection
+    // without holding the click handler or replacing a different contact's card.
+    if (refreshProfile) {
+        getDoc(doc(db, 'public_profiles', profile.uid)).then(snapshot => {
+            if (!snapshot.exists() || !modal.isConnected ||
+                !modal.classList.contains('active') ||
+                modal.dataset.contactUid !== profile.uid) return;
+            showContactCard({ ...profile, ...snapshot.data(), uid: profile.uid }, false);
+        }).catch(error => {
+            console.debug('[Contact card] Public profile refresh unavailable:', error?.code || error);
+        });
+    }
 }
 
 async function deleteStoryAndSocial(ownerUid, storyId) {
@@ -4157,9 +4165,11 @@ export async function deleteCurrentChat() {
 }
 
 export async function openChatWithContact(contact) {
-    if (!contact || !contact.uid) return;
+    if (!contact?.uid || !authState.user?.uid) return;
+    const uid = authState.user.uid;
     let chats = ensureArray(authState.userData?.chats);
-    let chat = chats.find(c => c.uid === contact.uid && !c.isGroup);
+    let chat = chats.find(item => item.uid === contact.uid && !item.isGroup);
+
     if (!chat) {
         chat = {
             uid: contact.uid,
@@ -4174,27 +4184,34 @@ export async function openChatWithContact(contact) {
             lastMessageTime: null
         };
         chats = [...chats, chat];
+        authState.userData.chats = chats;
+        DB.Lists.setChats(uid, chats).catch(error =>
+            console.warn('[Chat open] Local list cache unavailable:', error?.message || error)
+        );
+        updateDoc(doc(db, 'users', uid), { chats }).catch(error =>
+            console.warn('[Chat open] Could not sync contact chat list:', error?.code || error)
+        );
+    }
+
+    // Removing a local hide marker is best-effort. It must not delay opening
+    // the chat when the marker read/write is slow or temporarily unavailable.
+    (async () => {
         try {
-            await updateDoc(doc(db, 'users', authState.user.uid), { chats });
-            authState.userData.chats = chats;
-        } catch {}
-    }
-    // Explicitly opening a contact re-opens a locally hidden direct chat.
-    try {
-        const chatId = 'sedaultra_' + [authState.user.uid, contact.uid].sort().join('_');
-        const hideRef = doc(db, 'chat_clears', authState.user.uid, 'items', chatId);
-        const hideSnap = await getDoc(hideRef);
-        if (hideSnap.exists() && hideSnap.data().hidden === true) {
-            await updateDoc(hideRef, { hidden: false, updatedAt: serverTimestamp() });
+            const chatId = 'sedaultra_' + [uid, contact.uid].sort().join('_');
+            const hideRef = doc(db, 'chat_clears', uid, 'items', chatId);
+            const hideSnap = await getDoc(hideRef);
+            if (hideSnap.exists() && hideSnap.data().hidden === true) {
+                await updateDoc(hideRef, { hidden: false, updatedAt: serverTimestamp() });
+            }
+        } catch (error) {
+            console.debug('[Chat open] Could not clear local hide marker:', error?.code || '');
         }
-    } catch (error) {
-        console.debug('[Chat open] Could not clear local hide marker:', error?.code || '');
-    }
+    })();
+
     await selectChat(chat);
     loadChats();
     switchTab('chats');
 }
-
 export function switchTab(tab) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
