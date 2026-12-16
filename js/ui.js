@@ -63,6 +63,23 @@ function ensureArray(val) {
     return values.filter(item => item !== null && typeof item === 'object' && !Array.isArray(item));
 }
 
+// Keep mobile Firestore reads concurrent but bounded. Sequential per-chat reads
+// made opening the messenger take one network round-trip per conversation.
+async function mapWithConcurrency(items, concurrency, worker) {
+    const values = Array.from(items || []);
+    const results = new Array(values.length);
+    let nextIndex = 0;
+    const count = Math.min(Math.max(1, Number(concurrency) || 1), values.length);
+    await Promise.all(Array.from({ length: count }, async () => {
+        while (true) {
+            const index = nextIndex++;
+            if (index >= values.length) return;
+            results[index] = await worker(values[index], index);
+        }
+    }));
+    return results;
+}
+
 const PENDING_CHAT_SYNC_KEY = 'iceberg_pending_direct_chat_sync_v1';
 let operationIndicatorSequence = 0;
 let messageRenderSequence = 0;
@@ -619,7 +636,11 @@ export async function loadChats(forceRefresh = false) {
     const rawChats = authState.userData?.chats;
     const profileChats = ensureArray(rawChats);
     const cachedChats = ensureArray(await DB.Lists.getChats(uid).catch(() => []));
-    const identity = chat => (chat?.isGroup ? 'group:' + (chat.id || chat.uid || '') : 'direct:' + (chat?.uid || ''));
+    if (authState.user?.uid !== uid) return;
+
+    const identity = chat => (chat?.isGroup
+        ? 'group:' + (chat.id || chat.uid || '')
+        : 'direct:' + (chat?.uid || ''));
     const merged = new Map();
     for (const chat of [...cachedChats, ...profileChats]) {
         if (!chat || chat.isChannel || !identity(chat).split(':').pop()) continue;
@@ -631,42 +652,58 @@ export async function loadChats(forceRefresh = false) {
     const toMillis = value => {
         if (value && typeof value.toMillis === 'function') return value.toMillis();
         if (value && typeof value.toDate === 'function') return value.toDate().getTime();
-        if (value && typeof value.seconds === 'number') return value.seconds * 1000 + Number(value.nanoseconds || 0) / 1e6;
-        const n = value instanceof Date ? value.getTime() : (typeof value === 'number' ? value : Date.parse(value || ''));
+        if (value && typeof value.seconds === 'number') {
+            return value.seconds * 1000 + Number(value.nanoseconds || 0) / 1e6;
+        }
+        const n = value instanceof Date
+            ? value.getTime()
+            : (typeof value === 'number' ? value : Date.parse(value || ''));
         return Number.isFinite(n) ? n : 0;
     };
 
+    // Recover direct conversations from the shared thread index. Fetch missing
+    // public profiles with bounded concurrency instead of awaiting each one serially.
     if (navigator.onLine) {
         try {
-            // Recover direct chats from the shared thread index rather than writing
-            // into the other participant's private /users document.
             const threads = await getDocs(query(
                 collection(db, 'messages'),
                 where('kind', '==', 'direct'),
                 where('participants', 'array-contains', uid),
                 limit(100)
             ));
+            const recovered = [];
             for (const thread of threads.docs) {
                 if (!thread.id.startsWith('sedaultra_')) continue;
                 const data = thread.data();
                 const participants = Array.isArray(data.participants) ? data.participants : [];
-                const peerUid = participants.find(participant => typeof participant === 'string' && participant !== uid);
-                if (!peerUid) continue;
-                let index = chats.findIndex(chat => chat.uid === peerUid && !chat.isGroup);
-                let publicProfile = {};
-                if (index === -1 || !(chats[index].nickname || chats[index].globalId)) {
-                    try {
-                        const profileSnap = await getDoc(doc(db, 'public_profiles', peerUid));
-                        if (profileSnap.exists()) publicProfile = profileSnap.data();
-                    } catch (error) {
-                        console.debug('[loadChats] Public profile unavailable:', error?.code || '');
-                    }
+                const peerUid = participants.find(participant =>
+                    typeof participant === 'string' && participant !== uid
+                );
+                if (peerUid) recovered.push({ peerUid, data });
+            }
+
+            const profiles = await mapWithConcurrency(recovered, 6, async ({ peerUid }) => {
+                const existing = chats.find(chat => chat.uid === peerUid && !chat.isGroup);
+                if (existing?.nickname || existing?.globalId) return {};
+                try {
+                    const profileSnap = await getDoc(doc(db, 'public_profiles', peerUid));
+                    return profileSnap.exists() ? profileSnap.data() : {};
+                } catch (error) {
+                    console.debug('[loadChats] Public profile unavailable:', error?.code || '');
+                    return {};
                 }
-                if (index === -1) {
+            });
+
+            if (authState.user?.uid !== uid) return;
+            recovered.forEach(({ peerUid, data }, index) => {
+                const publicProfile = profiles[index] || {};
+                const chatIndex = chats.findIndex(chat => chat.uid === peerUid && !chat.isGroup);
+                if (chatIndex === -1) {
                     chats.push({
                         uid: peerUid,
                         globalId: publicProfile.globalId || '',
-                        nickname: publicProfile.nickname || (publicProfile.globalId ? '@' + publicProfile.globalId : 'Пользователь'),
+                        nickname: publicProfile.nickname ||
+                            (publicProfile.globalId ? '@' + publicProfile.globalId : 'Пользователь'),
                         avatar: publicProfile.avatar || null,
                         mood: publicProfile.mood || '',
                         isGroup: false,
@@ -675,9 +712,10 @@ export async function loadChats(forceRefresh = false) {
                         lastMessageTime: data.lastMessageTime || data.updatedAt || data.createdAt || null
                     });
                     didChange = true;
-                    continue;
+                    return;
                 }
-                const existing = chats[index];
+
+                const existing = chats[chatIndex];
                 const remoteTime = toMillis(data.lastMessageTime);
                 const localTime = toMillis(existing.lastMessageTime);
                 const next = {
@@ -697,140 +735,131 @@ export async function loadChats(forceRefresh = false) {
                     toMillis(next.lastMessageTime) !== toMillis(existing.lastMessageTime) ||
                     next.nickname !== existing.nickname || next.avatar !== existing.avatar ||
                     next.globalId !== existing.globalId || next.unread !== existing.unread) {
-                    chats[index] = next;
+                    chats[chatIndex] = next;
                     didChange = true;
                 }
-            }
+            });
         } catch (error) {
-            // Cached/profile chats still render if the index is building or the network is down.
+            // Profile/cache conversations remain visible if the index is unavailable.
             console.warn('[loadChats] Shared thread recovery failed:', error?.code || error);
         }
     }
 
-    // Resolve the latest message from the actual thread history. The remote
-    // thread metadata intentionally stores only a safe placeholder for encrypted
-    // chats; decrypted preview text stays in this local render map and is never
-    // written back to Firestore.
     const localPreviewByUid = new Map();
+
+    // One bounded query per direct chat supplies both the latest preview and unread
+    // count. Previously two separate queries ran serially for every chat.
     if (navigator.onLine) {
-        for (const chat of chats) {
-            if (!chat?.uid || chat.isGroup || chat.isChannel) continue;
+        await mapWithConcurrency(chats, 6, async chat => {
+            if (!chat?.uid || chat.isGroup || chat.isChannel) return;
             const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
             try {
-                const latestSnapshot = await getDocs(query(
+                const snapshot = await getDocs(query(
                     collection(db, 'messages', chatId, 'msgs'),
                     orderBy('timestamp', 'desc'),
-                    limit(1)
+                    limit(200)
                 ));
-                const latestDoc = latestSnapshot.docs[0];
-                if (!latestDoc) continue;
+                if (authState.user?.uid !== uid) return;
 
+                const documents = snapshot.docs;
+                chat.unreadCount = documents.reduce((count, messageDoc) => {
+                    const message = messageDoc.data();
+                    return count + (message.senderId !== uid && message.read !== true ? 1 : 0);
+                }, 0);
+                chat.unread = chat.unreadCount > 0;
+
+                const latestDoc = documents[0];
+                if (!latestDoc) return;
                 const latestMessage = { id: latestDoc.id, ...latestDoc.data() };
                 const latestMillis = toMillis(latestMessage.timestamp);
                 const knownMillis = toMillis(chat.lastMessageTime);
+
                 if (!knownMillis || !latestMillis || latestMillis >= knownMillis) {
-                    const safePreview = latestMessage.encrypted === true ||
+                    const encrypted = latestMessage.encrypted === true ||
                         latestMessage.mediaEncrypted === true ||
                         latestMessage.cryptoVersion === 'SEDA_OFFLINE_1' ||
-                        isSedaUltraPayload(latestMessage.text)
+                        isOfflineTextPayload(latestMessage.text) ||
+                        isSedaUltraPayload(latestMessage.text);
+                    const safePreview = encrypted
                         ? (latestMessage.type === 'sticker' ? 'Стикер' : 'Сообщение')
                         : (latestMessage.text || latestMessage.type || 'Вложение');
                     if (chat.lastMessage !== safePreview ||
-                        (latestMillis && latestMillis !== knownMillis)) {
-                        chat.lastMessage = safePreview;
-                        didChange = true;
-                    }
+                        (latestMillis && latestMillis !== knownMillis)) didChange = true;
+                    chat.lastMessage = safePreview;
                     if (latestMessage.timestamp) chat.lastMessageTime = latestMessage.timestamp;
-                    if (latestMessage.senderId !== uid && latestMessage.read === false) chat.unread = true;
                 }
 
                 const displayPreview = await getDirectChatDisplayPreview(latestMessage, chatId, uid);
                 if (displayPreview) localPreviewByUid.set(chat.uid, displayPreview);
             } catch (error) {
-                // A missing/denied preview must not remove the conversation itself.
-                console.debug('[loadChats] Latest message preview unavailable:', error?.code || '');
+                // A failed preview/count must not remove or disable a conversation.
+                chat.unreadCount = Number(chat.unreadCount || 0);
+                console.debug('[loadChats] Latest message data unavailable:', error?.code || '');
                 if (chat.lastMessage) localPreviewByUid.set(chat.uid, chat.lastMessage);
             }
-        }
+        });
     }
+
+    if (authState.user?.uid !== uid) return;
 
     let hideMarkerReadFailed = false;
     if (navigator.onLine) {
-        const visibleChats = [];
-        for (const chat of chats) {
-            if (!chat?.uid || chat.isGroup) {
-                visibleChats.push(chat);
-                continue;
-            }
-
+        const visibility = await mapWithConcurrency(chats, 8, async chat => {
+            if (!chat?.uid || chat.isGroup) return { chat, visible: true, failed: false };
             const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
             try {
                 const hiddenSnap = await getDoc(doc(db, 'chat_clears', uid, 'items', chatId));
-                if (hiddenSnap.exists()) {
-                    const marker = hiddenSnap.data();
-                    const hiddenAt = toMillis(marker.hiddenAt || marker.clearedAt);
-                    const latestMessageAt = toMillis(chat.lastMessageTime);
-                    if (marker.hidden === true && (!latestMessageAt || latestMessageAt <= hiddenAt)) {
-                        didChange = true;
-                        continue;
-                    }
-                }
-                visibleChats.push(chat);
+                if (!hiddenSnap.exists()) return { chat, visible: true, failed: false };
+                const marker = hiddenSnap.data();
+                const hiddenAt = toMillis(marker.hiddenAt || marker.clearedAt);
+                const latestMessageAt = toMillis(chat.lastMessageTime);
+                const hidden = marker.hidden === true &&
+                    (!latestMessageAt || latestMessageAt <= hiddenAt);
+                return { chat, visible: !hidden, failed: false };
             } catch (error) {
-                // A failed marker read must never erase an existing conversation.
-                // Keep cached/profile chats visible; only a confirmed hidden marker may hide one.
-                hideMarkerReadFailed = true;
                 console.debug('[loadChats] Could not verify chat hide marker:', error?.code || '');
-                visibleChats.push(chat);
-                continue;
+                return { chat, visible: true, failed: true };
             }
-        }
-        chats = visibleChats;
-    }
-
-    // Count unread incoming messages for each direct chat.
-    if (navigator.onLine) {
-        for (const chat of chats) {
-            if (!chat?.uid || chat.isGroup || chat.isChannel) continue;
-            try {
-                const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
-                const recentMessagesQuery = query(
-                    collection(db, 'messages', chatId, 'msgs'),
-                    orderBy('timestamp', 'desc'),
-                    limit(200)
-                );
-                const recentMessagesSnapshot = await getDocs(recentMessagesQuery);
-                chat.unreadCount = recentMessagesSnapshot.docs.reduce((count, messageDoc) => {
-                    const message = messageDoc.data();
-                    return count + (message.senderId !== uid && message.read !== true ? 1 : 0);
-                }, 0);
-                chat.unread = chat.unreadCount > 0;
-            } catch (error) {
-                chat.unreadCount = Number(chat.unreadCount || 0);
-                console.debug('[loadChats] Unread count unavailable:', error?.code || '');
-            }
-        }
+        });
+        if (authState.user?.uid !== uid) return;
+        hideMarkerReadFailed = visibility.some(item => item.failed);
+        chats = visibility.filter(item => item.visible).map(item => item.chat);
+        if (visibility.some(item => !item.visible)) didChange = true;
     }
 
     chats = chats.filter(chat => chat && (chat.uid || chat.id) && !chat.isChannel);
     chats.sort((a, b) => toMillis(b.lastMessageTime) - toMillis(a.lastMessageTime) ||
         (a.nickname || a.globalId || '').localeCompare(b.nickname || b.globalId || '', 'ru'));
+
+    if (authState.user?.uid !== uid) return;
     if (authState.userData && !hideMarkerReadFailed) authState.userData.chats = chats;
-    if (!hideMarkerReadFailed && (didChange || (!Array.isArray(rawChats) && chats.length)) && navigator.onLine) {
-        try {
-            await updateDoc(doc(db, 'users', uid), { chats });
-        } catch (error) {
-            console.warn('[loadChats] Could not persist the signed-in user chat list:', error?.code || error);
-        }
-    }
-    container.innerHTML = '';
+
+    // Paint the list before best-effort writes or group refreshes. Neither an
+    // IndexedDB write nor a Firestore write should hold chat navigation hostage.
+    container.replaceChildren();
     if (!chats.length) {
         container.innerHTML = '<div class="empty-state">Здесь появятся ваши диалоги</div>';
     } else {
-        for (const chat of chats) container.appendChild(renderChatItem(chat, localPreviewByUid.get(chat.uid)));
+        for (const chat of chats) {
+            container.appendChild(renderChatItem(chat, localPreviewByUid.get(chat.uid)));
+        }
     }
-    if (!hideMarkerReadFailed) await DB.Lists.setChats(uid, chats).catch(() => {});
-    await loadGroups();
+
+    if (!hideMarkerReadFailed) {
+        DB.Lists.setChats(uid, chats).catch(error =>
+            console.warn('[loadChats] Local list cache unavailable:', error?.message || error)
+        );
+    }
+
+    if (!hideMarkerReadFailed &&
+        (didChange || (!Array.isArray(rawChats) && chats.length)) &&
+        navigator.onLine) {
+        updateDoc(doc(db, 'users', uid), { chats }).catch(error =>
+            console.warn('[loadChats] Could not persist the signed-in user chat list:', error?.code || error)
+        );
+    }
+
+    loadGroups().catch(error => console.warn('[Groups] Background refresh failed:', error?.code || error));
 }
 
 function renderChatItem(chat, displayPreview = '') {
