@@ -1010,15 +1010,11 @@ function bindUIEvents() {
         }
     });
 
-    document.querySelectorAll('.theme-cell').forEach(el => {
-        const activate = () => setTheme(el.dataset.theme);
-        el.onclick = activate;
-        el.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                activate();
-            }
-        });
+    const themeSlider = document.getElementById('themeSlider');
+    const sliderThemes = ['light', 'midnight', 'graphite', 'aurora'];
+    themeSlider?.addEventListener('input', () => {
+        const selected = sliderThemes[Number(themeSlider.value)];
+        if (selected) setTheme(selected);
     });
 
     
