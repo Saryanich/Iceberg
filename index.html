@@ -188,16 +188,16 @@
             <div id="settingsMainContent">
             <div class="settings-section">
                 <div class="settings-title">🎨 Тема оформления</div>
-                <p class="theme-description">Выберите настроение интерфейса</p>
-                <div class="theme-grid" role="group" aria-label="Цветовая тема">
-                    <div class="theme-cell" data-theme="light" role="button" tabindex="0" aria-label="Белая тема"><div class="theme-swatch swatch-white"><span></span><span></span><span></span></div><span>Белая</span></div>
-                    <div class="theme-cell" data-theme="gray" role="button" tabindex="0" aria-label="Серая тема"><div class="theme-swatch swatch-gray"><span></span><span></span><span></span></div><span>Серая</span></div>
-                    <div class="theme-cell" data-theme="aurora" role="button" tabindex="0" aria-label="Тема Аврора"><div class="theme-swatch swatch-aurora"><span></span><span></span><span></span></div><span>Аврора</span></div>
-                    <div class="theme-cell" data-theme="sunset" role="button" tabindex="0" aria-label="Тема Закат"><div class="theme-swatch swatch-sunset"><span></span><span></span><span></span></div><span>Закат</span></div>
-                    <div class="theme-cell" data-theme="dark" role="button" tabindex="0" aria-label="Тёмная тема"><div class="theme-swatch" style="background:linear-gradient(135deg,#080d1c,#24476a);"></div><span>Тёмная</span></div>
-                    <div class="theme-cell" data-theme="rose" role="button" tabindex="0" aria-label="Розовая тема"><div class="theme-swatch" style="background:linear-gradient(135deg,#fff1f5,#ec8eb4);"></div><span>Роза</span></div>
-                    <div class="theme-cell" data-theme="blue" role="button" tabindex="0" aria-label="Голубая тема"><div class="theme-swatch" style="background:linear-gradient(135deg,#eff9ff,#65bce9);"></div><span>Голубая</span></div>
-                    <div class="theme-cell" data-theme="midnight" role="button" tabindex="0" aria-label="Полночь"><div class="theme-swatch" style="background:linear-gradient(135deg,#10172d,#283e68);"></div><span>Полночь</span></div>
+                <p class="theme-description">Переключайте оформление одним движением</p>
+                <div class="theme-switcher" id="themeSwitcher">
+                    <div class="theme-switcher-preview" id="themeSwitcherPreview" aria-live="polite">
+                        <span class="theme-switcher-dot"></span>
+                        <span id="themeSwitcherName">Светлая</span>
+                    </div>
+                    <input id="themeSlider" class="theme-slider" type="range" min="0" max="3" step="1" value="0" aria-label="Выбор цветовой темы" aria-valuetext="Светлая">
+                    <div class="theme-slider-labels" aria-hidden="true">
+                        <span>Светлая</span><span>Полночь</span><span>Графит</span><span>Аврора</span>
+                    </div>
                 </div>
             </div>
             <div class="settings-section">
@@ -622,21 +622,19 @@
     })();
     </script>
     <script>
-    // Liquid Glass JS: enhance the desktop navigation only. Mobile/PWA keeps
-    // the lightweight CSS glass layer to avoid html2canvas/WebGL stalls.
+    // Liquid Glass: attempt the WebGL refraction layer where supported.
+    // A visible CSS glass treatment remains active on mobile/PWA and as fallback.
     window.addEventListener('load', () => {
       const enableGlassNav = () => {
-        if (window.__icebergLiquidGlassReady || window.matchMedia('(max-width: 760px)').matches ||
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-            /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        if (window.__icebergLiquidGlassReady || window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
             !window.html2canvas || typeof Container !== 'function') return;
         const nav = document.querySelector('.bottom-navigation');
         if (!nav || !window.WebGLRenderingContext) return;
         try {
-          const shell = new Container({ type: 'rounded', borderRadius: 24, tintOpacity: 0.16 });
+          const shell = new Container({ type: 'rounded', borderRadius: 28, tintOpacity: 0.2 });
           shell.element.classList.add('iceberg-liquid-glass-nav');
-          shell.element.style.width = 'min(620px, calc(100% - 32px))';
-          shell.element.style.minHeight = '68px';
+          shell.element.style.width = 'min(620px, calc(100% - 24px))';
+          shell.element.style.minHeight = '66px';
           shell.element.style.margin = '0 auto';
           shell.element.style.position = 'relative';
           shell.element.style.zIndex = '2';
@@ -647,12 +645,11 @@
           nav.style.background = 'transparent';
           window.__icebergLiquidGlassReady = true;
         } catch (error) {
-          console.warn('[LiquidGlass] Fallback to CSS glass:', error);
+          console.warn('[LiquidGlass] CSS glass fallback is active:', error);
         }
       };
-      setTimeout(enableGlassNav, 1400);
+      setTimeout(enableGlassNav, 900);
     }, { once: true });
-    </script>
     <script type="module" src="js/app.js"></script>
 </body>
 </html>
