@@ -124,7 +124,7 @@ export const CACHE_TTL = {
     messages: 5  * 60 * 1000      // сообщения чата — 5 минут
 };
 
-export const THEMES = ['dark','light','rose','blue'];
+export const THEMES = ['dark','light','rose','blue','midnight','aurora','graphite','sunset'];
 export const AUTO_DELETE_OPTIONS = [
     { hours: 0,   label: 'Выключено' },
     { hours: 24,  label: '24 часа' },
