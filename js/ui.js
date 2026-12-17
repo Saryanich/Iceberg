@@ -4319,7 +4319,7 @@ export async function notifyTyping() {
 }
 
 export async function clearChatById(uid,_unused='',explicitChatId='',kind='chat'){const chatId=explicitChatId||'sedaultra_'+[authState.user.uid,uid].sort().join('_');if(!confirm('Очистить историю только у вас?'))return false;try{await setDoc(doc(db,'chat_clears',authState.user.uid,'items',chatId),{clearedAt:serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});await DB.clearCachedMessages(chatId);if(uiState.currentChatId===chatId)await loadMessages();showToast('История очищена','success');return true;}catch(e){console.error('[Chat clear]',e);showToast('Не удалось очистить историю. Проверьте доступ к Firestore.','error');return false;}}
-export async function deleteChatById(uid){if(!confirm('Удалить чат из списка и скрыть историю только у вас?'))return false;try{const chatId='sedaultra_'+[authState.user.uid,uid].sort().join('_');await setDoc(doc(db,'chat_clears',authState.user.uid,'items',chatId),{clearedAt:serverTimestamp(),hidden:true,hiddenAt:serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});await DB.clearCachedMessages(chatId);const chats=ensureArray(authState.userData.chats).filter(c=>!(c.uid===uid&&!c.isGroup));await updateDoc(doc(db,'users',authState.user.uid),{chats});authState.userData.chats=chats;await DB.Lists.setChats(authState.user.uid,chats);if(uiState.currentChatId===chatId)closeChat();loadChats();showToast('Чат удалён из списка','success');return true;}catch(e){console.error('[Chat delete]',e);showToast('Не удалось удалить чат','error');return false;}}
+export async function deleteChatById(uid){if(!confirm('Удалить чат из списка и скрыть историю только у вас?'))return false;try{const chatId='sedaultra_'+[authState.user.uid,uid].sort().join('_');await setDoc(doc(db,'chat_clears',authState.user.uid,'items',chatId),{clearedAt:serverTimestamp(),hidden:true,hiddenAt:serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});chatVisibilityMarkerCache.delete(authState.user.uid + ':' + chatId);await DB.clearCachedMessages(chatId);const chats=ensureArray(authState.userData.chats).filter(c=>!(c.uid===uid&&!c.isGroup));await updateDoc(doc(db,'users',authState.user.uid),{chats});authState.userData.chats=chats;await DB.Lists.setChats(authState.user.uid,chats);if(uiState.currentChatId===chatId)closeChat();loadChats();showToast('Чат удалён из списка','success');return true;}catch(e){console.error('[Chat delete]',e);showToast('Не удалось удалить чат','error');return false;}}
 export async function clearCurrentChat(){if(!uiState.currentChatId||!authState.user?.uid)return;const kind=uiState.currentChannel?'channel':uiState.currentGroup?'group':'chat';await clearChatById(uiState.currentChat?.uid||'','',uiState.currentChatId,kind);}
 export async function deleteCurrentChat() {
     if (!uiState.currentChat) return;
@@ -4365,6 +4365,7 @@ export async function openChatWithContact(contact) {
             const hideSnap = await getDoc(hideRef);
             if (hideSnap.exists() && hideSnap.data().hidden === true) {
                 await updateDoc(hideRef, { hidden: false, updatedAt: serverTimestamp() });
+                chatVisibilityMarkerCache.delete(uid + ':' + chatId);
             }
         } catch (error) {
             console.debug('[Chat open] Could not clear local hide marker:', error?.code || '');
