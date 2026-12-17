@@ -2355,6 +2355,7 @@ export function subscribeDirectChatUpdates() {
     directChatListUnsubscribe = onSnapshot(q, snapshot => {
         if (authState.user?.uid !== uid) return;
         // Keep participant-only document listeners ready for delayed legacy SEDA handshakes.
+        snapshot.docChanges().forEach(change => directChatSummaryCache.delete(change.doc.id));
         snapshot.docs.forEach(thread => watchSedaPeerHandshake(thread.id));
         // Firestore can emit several metadata snapshots close together. Debounce
         // the expensive list reconciliation; changed thread timestamps invalidate
@@ -2578,7 +2579,7 @@ async function markIncomingRead(msgs, chatId) {
             // The cached unread summary is now stale; refresh it once after the
             // read batch succeeds instead of allowing repeated list paints to re-read it.
             directChatSummaryCache.delete(chatId);
-            if (typeof loadChats === 'function') await loadChats(true);
+            if (typeof loadChats === 'function') await loadChats(false);
         }
     } catch (err) {
         console.warn('[Messages] Не удалось отметить сообщения прочитанными:', err);
