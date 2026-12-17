@@ -1011,7 +1011,14 @@ function bindUIEvents() {
     });
 
     document.querySelectorAll('.theme-cell').forEach(el => {
-        el.onclick = () => setTheme(el.dataset.theme);
+        const activate = () => setTheme(el.dataset.theme);
+        el.onclick = activate;
+        el.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                activate();
+            }
+        });
     });
 
     
