@@ -2410,6 +2410,8 @@ export function cleanupChatSubscriptions() {
     directChatListUnsubscribe = null;
     directChatListUid = null;
     directThreadIndexCache.clear();
+    directChatSummaryCache.clear();
+    chatVisibilityMarkerCache.clear();
     stopSedaHandshakeWatchers();
     for (const key of ['messagesUnsub', 'chatMetaUnsub', 'sedaHandshakeUnsub']) {
         const unsubscribe = uiState[key];
