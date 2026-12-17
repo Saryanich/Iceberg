@@ -86,6 +86,8 @@ let messageRenderSequence = 0;
 // Reuse per-chat summaries until the parent thread timestamp changes.
 // This avoids re-reading up to 200 message documents for every list repaint.
 const directChatSummaryCache = new Map();
+const directThreadIndexCache = new Map();
+const chatVisibilityMarkerCache = new Map();
 let lastAutoGroupsRefreshAt = 0;
 let autoGroupsRefreshInFlight = false;
 
@@ -677,16 +679,24 @@ export async function loadChats(forceRefresh = false) {
     // public profiles with bounded concurrency instead of awaiting each one serially.
     if (navigator.onLine) {
         try {
-            const threads = await getDocs(query(
-                collection(db, 'messages'),
-                where('kind', '==', 'direct'),
-                where('participants', 'array-contains', uid),
-                limit(100)
-            ));
+            let threadRows = null;
+            const cachedThreadIndex = directThreadIndexCache.get(uid);
+            if (!forceRefresh && cachedThreadIndex && Date.now() - cachedThreadIndex.checkedAt < 10000) {
+                threadRows = cachedThreadIndex.rows;
+            } else {
+                const threads = await getDocs(query(
+                    collection(db, 'messages'),
+                    where('kind', '==', 'direct'),
+                    where('participants', 'array-contains', uid),
+                    limit(100)
+                ));
+                threadRows = threads.docs.map(thread => ({ id: thread.id, data: thread.data() }));
+                directThreadIndexCache.set(uid, { rows: threadRows, checkedAt: Date.now() });
+            }
             const recovered = [];
-            for (const thread of threads.docs) {
+            for (const thread of threadRows) {
                 if (!thread.id.startsWith('sedaultra_')) continue;
-                const data = thread.data();
+                const data = thread.data;
                 const participants = Array.isArray(data.participants) ? data.participants : [];
                 const peerUid = participants.find(participant =>
                     typeof participant === 'string' && participant !== uid
@@ -853,9 +863,15 @@ export async function loadChats(forceRefresh = false) {
             if (!chat?.uid || chat.isGroup) return { chat, visible: true, failed: false };
             const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
             try {
-                const hiddenSnap = await getDoc(doc(db, 'chat_clears', uid, 'items', chatId));
-                if (!hiddenSnap.exists()) return { chat, visible: true, failed: false };
-                const marker = hiddenSnap.data();
+                const visibilityKey = uid + ':' + chatId;
+                let markerEntry = chatVisibilityMarkerCache.get(visibilityKey);
+                if (!markerEntry || Date.now() - markerEntry.checkedAt >= 5000) {
+                    const hiddenSnap = await getDoc(doc(db, 'chat_clears', uid, 'items', chatId));
+                    markerEntry = { marker: hiddenSnap.exists() ? hiddenSnap.data() : null, checkedAt: Date.now() };
+                    chatVisibilityMarkerCache.set(visibilityKey, markerEntry);
+                }
+                const marker = markerEntry.marker;
+                if (!marker) return { chat, visible: true, failed: false };
                 const hiddenAt = toMillis(marker.hiddenAt || marker.clearedAt);
                 const latestMessageAt = toMillis(chat.lastMessageTime);
                 const hidden = marker.hidden === true &&
@@ -2366,6 +2382,10 @@ export function subscribeDirectChatUpdates() {
         if (authState.user?.uid !== uid) return;
         // Keep participant-only document listeners ready for delayed legacy SEDA handshakes.
         snapshot.docChanges().forEach(change => directChatSummaryCache.delete(change.doc.id));
+        directThreadIndexCache.set(uid, {
+            rows: snapshot.docs.map(thread => ({ id: thread.id, data: thread.data() })),
+            checkedAt: Date.now()
+        });
         snapshot.docs.forEach(thread => watchSedaPeerHandshake(thread.id));
         // Firestore can emit several metadata snapshots close together. Debounce
         // the expensive list reconciliation; changed thread timestamps invalidate
@@ -2389,6 +2409,7 @@ export function cleanupChatSubscriptions() {
     }
     directChatListUnsubscribe = null;
     directChatListUid = null;
+    directThreadIndexCache.clear();
     stopSedaHandshakeWatchers();
     for (const key of ['messagesUnsub', 'chatMetaUnsub', 'sedaHandshakeUnsub']) {
         const unsubscribe = uiState[key];
@@ -2471,7 +2492,12 @@ export async function loadMessages() {
     const area = document.getElementById('messagesArea');
     if (!chatId || !area) return;
 
-    const historyClearedAt = await getHistoryClearedAt(chatId);
+    // Read the local message cache while the per-user clear marker is checked.
+    // These independent operations previously ran one after another on every chat open.
+    const [historyClearedAt, cachedResult] = await Promise.all([
+        getHistoryClearedAt(chatId),
+        DB.getCachedMessages(chatId).then(value => ({ value })).catch(error => ({ error }))
+    ]);
     if (loadVersion !== messageLoadVersion || uiState.currentChatId !== chatId) return;
     if (historyClearedAt === null) {
         revokeMessageObjectUrls(area);
@@ -2488,11 +2514,8 @@ export async function loadMessages() {
     let hasCache = false;
 
     try {
-        const cached = await DB.getCachedMessages(chatId);
-        if (loadVersion !== messageLoadVersion || uiState.currentChatId !== chatId) {
-            removeOperationIndicator(loading);
-            return;
-        }
+        if (cachedResult.error) throw cachedResult.error;
+        const cached = cachedResult.value;
         cachedMessages = (Array.isArray(cached) ? cached : [])
             .filter(message => messageTimestampMillis(message) > historyClearedAt);
         hasCache = cachedMessages.length > 0;
