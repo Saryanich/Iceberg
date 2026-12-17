@@ -5627,3 +5627,66 @@ body{transition:background-color .55s ease,color .45s ease,background .65s ease}
 .iceberg-liquid-glass-nav{border-radius:28px!important;overflow:hidden;isolation:isolate;filter:drop-shadow(0 12px 28px rgba(0,0,0,.14))}
 .iceberg-liquid-glass-nav .bottom-navigation{border-radius:inherit!important}
 @media(prefers-reduced-motion:reduce){body,.sidebar,.chat-screen,.bottom-navigation,.modal-content,.settings-section,.chat-item,.contact-item,.message-bubble,.theme-slider::-webkit-slider-thumb{transition:none!important}}
+
+
+/* Final iOS PWA viewport correction.
+   Earlier legacy blocks set 100lvh and bottom:auto in standalone mode.
+   That combination can leave a dead strip below the app on iOS home-screen installs.
+   Anchor the shell to all four viewport edges instead of calculating its height. */
+@media (max-width: 768px) and (display-mode: standalone),
+       (max-width: 768px) and (display-mode: fullscreen) {
+    html,
+    body {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .app-container {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    #messengerApp.messenger-container {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    #sidebar.sidebar {
+        min-height: 0 !important;
+        height: 100% !important;
+        max-height: none !important;
+    }
+
+    #sidebar .tabs-container.bottom-navigation {
+        bottom: 0 !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    }
+
+    #chatScreen.chat-screen.show-on-mobile {
+        position: absolute !important;
+        inset: 0 !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        max-height: none !important;
+    }
+}
