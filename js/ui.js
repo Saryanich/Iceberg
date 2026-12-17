@@ -4288,36 +4288,51 @@ function startChatMetaListener(chat) {
     if (status) status.textContent = '';
 }
 
+let typingLastSentAt = 0;
+let typingLastChatId = null;
+
 export async function notifyTyping() {
-    if (!uiState.currentChat || !uiState.currentChat.uid) return;
+    const uid = authState.user?.uid;
+    const chatId = uiState.currentChatId;
+    if (!uid || !uiState.currentChat?.uid || !chatId) return;
+
     if (uiState.typingTimeout) clearTimeout(uiState.typingTimeout);
-    try {
-        const typingUntil = Date.now() + 2000;
-        await Promise.all([
-            updateDoc(doc(db, 'users', authState.user.uid), {
-                typing: true,
-                typingUntil
-            }).catch(() => {}),
-            setDoc(doc(db, 'presence', authState.user.uid), {
-                uid: authState.user.uid,
-                typing: true,
-                typingUntil,
-                updatedAt: serverTimestamp()
+    if (typingLastChatId !== chatId) {
+        typingLastChatId = chatId;
+        typingLastSentAt = 0;
+    }
+
+    const now = Date.now();
+    // Input fires for every keystroke. Publish at most once per 1.2 seconds,
+    // while extending the idle timeout on every keystroke.
+    if (now - typingLastSentAt >= 1200) {
+        typingLastSentAt = now;
+        const typingUntil = now + 2000;
+        Promise.all([
+            updateDoc(doc(db, 'users', uid), { typing: true, typingUntil }).catch(() => {}),
+            setDoc(doc(db, 'presence', uid), {
+                uid, typing: true, typingUntil, updatedAt: serverTimestamp()
             }, { merge: true }).catch(() => {})
-        ]);
-        uiState.typingTimeout = setTimeout(() => {
-            updateDoc(doc(db, 'users', authState.user.uid), {
-                typing: false,
-                typingUntil: 0
-            }).catch(() => {});
-            setDoc(doc(db, 'presence', authState.user.uid), {
-                uid: authState.user.uid,
-                typing: false,
-                typingUntil: 0,
-                updatedAt: serverTimestamp()
-            }, { merge: true }).catch(() => {});
-        }, 2000);
-    } catch {}
+        ]).catch(() => {});
+    }
+
+    uiState.typingTimeout = setTimeout(() => {
+        uiState.typingTimeout = null;
+        updateDoc(doc(db, 'users', uid), {
+            typing: false,
+            typingUntil: 0
+        }).catch(() => {});
+        setDoc(doc(db, 'presence', uid), {
+            uid,
+            typing: false,
+            typingUntil: 0,
+            updatedAt: serverTimestamp()
+        }, { merge: true }).catch(() => {});
+        if (typingLastChatId === chatId) {
+            typingLastChatId = null;
+            typingLastSentAt = 0;
+        }
+    }, 2000);
 }
 
 export async function clearChatById(uid,_unused='',explicitChatId='',kind='chat'){const chatId=explicitChatId||'sedaultra_'+[authState.user.uid,uid].sort().join('_');if(!confirm('Очистить историю только у вас?'))return false;try{await setDoc(doc(db,'chat_clears',authState.user.uid,'items',chatId),{clearedAt:serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});await DB.clearCachedMessages(chatId);if(uiState.currentChatId===chatId)await loadMessages();showToast('История очищена','success');return true;}catch(e){console.error('[Chat clear]',e);showToast('Не удалось очистить историю. Проверьте доступ к Firestore.','error');return false;}}
