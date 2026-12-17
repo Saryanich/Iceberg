@@ -516,19 +516,16 @@ export async function compressImageBlob(file, maxBytes = 3 * 1024 * 1024) {
 }
 
 export function setTheme(theme, options = {}) {
-    if (!THEMES.includes(theme)) theme = 'dark';
+    if (!THEMES.includes(theme)) theme = 'light';
     uiState.currentTheme = theme;
     document.body.className = `theme-${theme}`;
-    document.documentElement.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme === 'midnight' || theme === 'graphite' ? 'dark' : 'light';
     const themeChrome = {
-        dark: '#0F1A2A',
-        light: '#FFFFFF',
-        white: '#F7F8FB',
-        gray: '#E9EBEF',
-        aurora: '#123B3E',
-        sunset: '#35243D',
-        rose: '#FFF5F7',
-        blue: '#F0F9FF'
+        light: '#F7F9FC',
+        midnight: '#080D1C',
+        graphite: '#111419',
+        aurora: '#081A20'
     };
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeChrome[theme] || themeChrome.dark);
     try { localStorage.setItem('iceberg_theme', theme); } catch {}
@@ -543,9 +540,15 @@ export function setTheme(theme, options = {}) {
         );
     }
 
-    document.querySelectorAll('.theme-cell').forEach(el => {
-        el.classList.toggle('active', el.dataset.theme === theme);
-    });
+    const slider = document.getElementById('themeSlider');
+    const themeOrder = ['light', 'midnight', 'graphite', 'aurora'];
+    const themeNames = { light: 'Светлая', midnight: 'Полночь', graphite: 'Графит', aurora: 'Аврора' };
+    if (slider) {
+        slider.value = String(Math.max(0, themeOrder.indexOf(theme)));
+        slider.setAttribute('aria-valuetext', themeNames[theme]);
+    }
+    const themeName = document.getElementById('themeSwitcherName');
+    if (themeName) themeName.textContent = themeNames[theme];
 }
 
 export function loadTheme() {
