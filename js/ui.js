@@ -523,6 +523,10 @@ export function setTheme(theme, options = {}) {
     const themeChrome = {
         dark: '#0F1A2A',
         light: '#FFFFFF',
+        white: '#F7F8FB',
+        gray: '#E9EBEF',
+        aurora: '#123B3E',
+        sunset: '#35243D',
         rose: '#FFF5F7',
         blue: '#F0F9FF'
     };
