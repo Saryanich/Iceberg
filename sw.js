@@ -4,7 +4,7 @@
 // ⚠️ ОБЯЗАТЕЛЬНО в корне репозитория (не в js/)
 // ==================================================================
 
-const CACHE_NAME = 'iceberg-v2.0.78';
+const CACHE_NAME = 'iceberg-v2.0.79';
 const RUNTIME_CACHE = 'iceberg-runtime-v2.0.78';
 
 // Файлы, которые кэшируем при установке (app shell)
@@ -13,6 +13,10 @@ const PRECACHE_URLS = [
     './index.html',
     './manifest.json',
     './css/style.css',
+    './vendor/liquid-glass/styles.css',
+    './vendor/liquid-glass/glass.css',
+    './vendor/liquid-glass/container.js',
+    './vendor/liquid-glass/button.js',
     './js/config.js',
     './js/crypto.js',
     './js/offline-keys.js',
