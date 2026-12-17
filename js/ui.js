@@ -83,6 +83,9 @@ async function mapWithConcurrency(items, concurrency, worker) {
 const PENDING_CHAT_SYNC_KEY = 'iceberg_pending_direct_chat_sync_v1';
 let operationIndicatorSequence = 0;
 let messageRenderSequence = 0;
+// Reuse per-chat summaries until the parent thread timestamp changes.
+// This avoids re-reading up to 200 message documents for every list repaint.
+const directChatSummaryCache = new Map();
 
 function pendingChatSyncStorageKey() {
     return PENDING_CHAT_SYNC_KEY + '_' + (authState.user?.uid || 'anonymous');
@@ -760,6 +763,19 @@ export async function loadChats(forceRefresh = false) {
         await mapWithConcurrency(chats, 6, async chat => {
             if (!chat?.uid || chat.isGroup || chat.isChannel) return;
             const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
+            const sourceThreadMillis = toMillis(chat.lastMessageTime);
+            const cachedSummary = directChatSummaryCache.get(chatId);
+            if (!forceRefresh && cachedSummary &&
+                cachedSummary.sourceThreadMillis === sourceThreadMillis &&
+                Date.now() - cachedSummary.checkedAt < 15000) {
+                chat.unreadCount = cachedSummary.unreadCount;
+                chat.unread = cachedSummary.unreadCount > 0;
+                if (cachedSummary.lastMessage !== undefined) chat.lastMessage = cachedSummary.lastMessage;
+                if (cachedSummary.lastMessageTime) chat.lastMessageTime = cachedSummary.lastMessageTime;
+                if (cachedSummary.displayPreview) localPreviewByUid.set(chat.uid, cachedSummary.displayPreview);
+                return;
+            }
+
             try {
                 const snapshot = await getDocs(query(
                     collection(db, 'messages', chatId, 'msgs'),
@@ -776,29 +792,48 @@ export async function loadChats(forceRefresh = false) {
                 chat.unread = chat.unreadCount > 0;
 
                 const latestDoc = documents[0];
-                if (!latestDoc) return;
-                const latestMessage = { id: latestDoc.id, ...latestDoc.data() };
-                const latestMillis = toMillis(latestMessage.timestamp);
-                const knownMillis = toMillis(chat.lastMessageTime);
+                let displayPreview = '';
+                if (latestDoc) {
+                    const latestMessage = { id: latestDoc.id, ...latestDoc.data() };
+                    const latestMillis = toMillis(latestMessage.timestamp);
+                    const knownMillis = toMillis(chat.lastMessageTime);
 
-                if (!knownMillis || !latestMillis || latestMillis >= knownMillis) {
-                    const encrypted = latestMessage.encrypted === true ||
-                        latestMessage.mediaEncrypted === true ||
-                        latestMessage.cryptoVersion === 'SEDA_OFFLINE_1' ||
-                        isOfflineTextPayload(latestMessage.text) ||
-                        isOfflineKeyEnvelope(latestMessage.keyEnvelope) ||
-                        isSedaUltraPayload(latestMessage.text);
-                    const safePreview = encrypted
-                        ? (latestMessage.type === 'sticker' ? 'Стикер' : 'Сообщение')
-                        : (latestMessage.text || latestMessage.type || 'Вложение');
-                    if (chat.lastMessage !== safePreview ||
-                        (latestMillis && latestMillis !== knownMillis)) didChange = true;
-                    chat.lastMessage = safePreview;
-                    if (latestMessage.timestamp) chat.lastMessageTime = latestMessage.timestamp;
+                    if (!knownMillis || !latestMillis || latestMillis >= knownMillis) {
+                        const encrypted = latestMessage.encrypted === true ||
+                            latestMessage.mediaEncrypted === true ||
+                            latestMessage.cryptoVersion === 'SEDA_OFFLINE_1' ||
+                            isOfflineTextPayload(latestMessage.text) ||
+                            isOfflineKeyEnvelope(latestMessage.keyEnvelope) ||
+                            isSedaUltraPayload(latestMessage.text);
+                        const safePreview = encrypted
+                            ? (latestMessage.type === 'sticker' ? 'Стикер' : 'Сообщение')
+                            : (latestMessage.text || latestMessage.type || 'Вложение');
+                        if (chat.lastMessage !== safePreview ||
+                            (latestMillis && latestMillis !== knownMillis)) didChange = true;
+                        chat.lastMessage = safePreview;
+                        if (latestMessage.timestamp) chat.lastMessageTime = latestMessage.timestamp;
+                    }
+
+                    displayPreview = await getDirectChatDisplayPreview(latestMessage, chatId, uid);
+                    if (displayPreview) localPreviewByUid.set(chat.uid, displayPreview);
                 }
 
-                const displayPreview = await getDirectChatDisplayPreview(latestMessage, chatId, uid);
-                if (displayPreview) localPreviewByUid.set(chat.uid, displayPreview);
+                directChatSummaryCache.set(chatId, {
+                    sourceThreadMillis,
+                    checkedAt: Date.now(),
+                    unreadCount: chat.unreadCount,
+                    lastMessage: chat.lastMessage,
+                    lastMessageTime: chat.lastMessageTime || null,
+                    displayPreview
+                });
+                if (directChatSummaryCache.size > 500) {
+                    const oldestKeys = directChatSummaryCache.keys();
+                    for (let i = 0; i < 100; i++) {
+                        const next = oldestKeys.next();
+                        if (next.done) break;
+                        directChatSummaryCache.delete(next.value);
+                    }
+                }
             } catch (error) {
                 // A failed preview/count must not remove or disable a conversation.
                 chat.unreadCount = Number(chat.unreadCount || 0);
@@ -2305,6 +2340,7 @@ let chatSelectionSequence = 0;
  */
 let directChatListUnsubscribe = null;
 let directChatListUid = null;
+let directChatListRefreshTimer = null;
 
 export function subscribeDirectChatUpdates() {
     const uid = authState.user?.uid;
@@ -2320,12 +2356,23 @@ export function subscribeDirectChatUpdates() {
         if (authState.user?.uid !== uid) return;
         // Keep participant-only document listeners ready for delayed legacy SEDA handshakes.
         snapshot.docs.forEach(thread => watchSedaPeerHandshake(thread.id));
-        loadChats(true).catch(error => console.warn('[Chat list listener]', error?.code || error));
+        // Firestore can emit several metadata snapshots close together. Debounce
+        // the expensive list reconciliation; changed thread timestamps invalidate
+        // only the affected per-chat summary cache entries.
+        if (directChatListRefreshTimer) clearTimeout(directChatListRefreshTimer);
+        directChatListRefreshTimer = setTimeout(() => {
+            directChatListRefreshTimer = null;
+            loadChats(false).catch(error => console.warn('[Chat list listener]', error?.code || error));
+        }, 350);
     }, error => console.warn('[Chat list listener] Subscription failed:', error?.code || error));
 }
 
 export function cleanupChatSubscriptions() {
     messageLoadVersion++;
+    if (directChatListRefreshTimer) {
+        clearTimeout(directChatListRefreshTimer);
+        directChatListRefreshTimer = null;
+    }
     if (typeof directChatListUnsubscribe === 'function') {
         try { directChatListUnsubscribe(); } catch {}
     }
@@ -2528,9 +2575,10 @@ async function markIncomingRead(msgs, chatId) {
         }
         if (updated > 0) {
             await batch.commit();
-            // Refresh the conversation list only after Firestore confirms the read marks.
-            // Otherwise loadChats() can immediately re-count the same unread documents.
-            if (typeof loadChats === 'function') await loadChats();
+            // The cached unread summary is now stale; refresh it once after the
+            // read batch succeeds instead of allowing repeated list paints to re-read it.
+            directChatSummaryCache.delete(chatId);
+            if (typeof loadChats === 'function') await loadChats(true);
         }
     } catch (err) {
         console.warn('[Messages] Не удалось отметить сообщения прочитанными:', err);
@@ -2905,7 +2953,9 @@ export async function sendMessage() {
         });
 
         const safePreview = isEncryptedConversation(chatContext) ? 'Сообщение' : originalText;
-        await updateChatLastMessage(safePreview, chatContext);
+        // The message document is already committed. Do not make its send state
+        // wait for secondary conversation-preview/profile synchronization.
+        void updateChatLastMessage(safePreview, chatContext);
     } catch (error) {
         if (optimisticNode?.isConnected) {
             revokeMessageObjectUrls(optimisticNode);
@@ -2956,6 +3006,7 @@ async function updateChatLastMessage(previewText, context, fromQueue = false) {
         // Shared thread metadata is visible to participants; never write to another
         // person's private /users/{uid} document from this client.
         await updateDoc(doc(db, 'messages', chatIdAtSend), metadata);
+        directChatSummaryCache.delete(chatIdAtSend);
 
         if (currentGroup?.id) {
             await updateDoc(doc(db, 'groups', currentGroup.id), {
@@ -2983,9 +3034,12 @@ async function updateChatLastMessage(previewText, context, fromQueue = false) {
             if (index >= 0) chats[index] = nextChat;
             else chats.push(nextChat);
             authState.userData.chats = chats;
-            await updateDoc(doc(db, 'users', uid), { chats });
-            await DB.Lists.setChats(uid, chats).catch(() => {});
-            loadChats();
+            // The shared thread write above is the delivery-critical metadata.
+            // Persist the private profile list and IndexedDB copy in the background.
+            updateDoc(doc(db, 'users', uid), { chats }).catch(error =>
+                console.warn('[Chat metadata] Could not update private chat list:', error?.code || error)
+            );
+            DB.Lists.setChats(uid, chats).catch(() => {});
         }
         return true;
     } catch (error) {
@@ -3073,7 +3127,7 @@ export async function sendSticker(sticker) {
         cancelReply();
 
         const preview = isEncryptedConversation(chatContext) ? 'Стикер' : sticker;
-        await updateChatLastMessage(preview, chatContext);
+        void updateChatLastMessage(preview, chatContext);
         if (!navigator.onLine) {
             showToast('Нет сети — стикер сохранён в очередь', 'info', 4000);
         }
@@ -3194,7 +3248,7 @@ async function uploadEncryptedDirectAttachment(ctx, blob, type, name, preview, o
     }
 
     if (uiState.currentChatId === ctx.chatId) cancelReply();
-    await updateChatLastMessage(preview || 'Вложение', ctx);
+    void updateChatLastMessage(preview || 'Вложение', ctx);
     if (uiState.currentChatId === ctx.chatId && cryptoVersion === 'SEDA_ULTRA_1') {
         uiState.currentChatKey = key;
     }
