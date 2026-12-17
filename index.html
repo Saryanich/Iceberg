@@ -628,11 +628,11 @@
         if (window.__icebergLiquidGlassReady || window.matchMedia('(max-width: 760px)').matches ||
             window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
             /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-            !window.html2canvas || typeof window.Container !== 'function') return;
+            !window.html2canvas || typeof Container !== 'function') return;
         const nav = document.querySelector('.bottom-navigation');
         if (!nav || !window.WebGLRenderingContext) return;
         try {
-          const shell = new window.Container({ type: 'rounded', borderRadius: 24, tintOpacity: 0.16 });
+          const shell = new Container({ type: 'rounded', borderRadius: 24, tintOpacity: 0.16 });
           shell.element.classList.add('iceberg-liquid-glass-nav');
           shell.element.style.width = 'min(620px, calc(100% - 32px))';
           shell.element.style.minHeight = '68px';
