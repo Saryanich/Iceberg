@@ -17,10 +17,15 @@
     <meta name="description" content="Айсберг — мессенджер">
 
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="vendor/liquid-glass/styles.css">
+    <link rel="stylesheet" href="vendor/liquid-glass/glass.css">
 
     <!-- Внешние библиотеки -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
     <!-- Iceberg uses its own theme tokens; do not load the Global ID page-wide theme here. -->
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+    <script src="vendor/liquid-glass/container.js" defer></script>
+    <script src="vendor/liquid-glass/button.js" defer></script>
 
 
 </head> 
@@ -610,6 +615,38 @@
         };
         document.head.appendChild(script);
     })();
+    </script>
+    <script>
+    // Liquid Glass JS: enhance the desktop navigation only. Mobile/PWA keeps
+    // the lightweight CSS glass layer to avoid html2canvas/WebGL stalls.
+    window.addEventListener('load', () => {
+      const enableGlassNav = () => {
+        if (window.__icebergLiquidGlassReady || window.matchMedia('(max-width: 760px)').matches ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+            /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+            !window.html2canvas || typeof window.Container !== 'function') return;
+        const nav = document.querySelector('.bottom-navigation');
+        if (!nav || !window.WebGLRenderingContext) return;
+        try {
+          const shell = new window.Container({ type: 'rounded', borderRadius: 24, tintOpacity: 0.16 });
+          shell.element.classList.add('iceberg-liquid-glass-nav');
+          shell.element.style.width = 'min(620px, calc(100% - 32px))';
+          shell.element.style.minHeight = '68px';
+          shell.element.style.margin = '0 auto';
+          shell.element.style.position = 'relative';
+          shell.element.style.zIndex = '2';
+          nav.parentNode.insertBefore(shell.element, nav);
+          shell.element.appendChild(nav);
+          nav.style.position = 'relative';
+          nav.style.zIndex = '1';
+          nav.style.background = 'transparent';
+          window.__icebergLiquidGlassReady = true;
+        } catch (error) {
+          console.warn('[LiquidGlass] Fallback to CSS glass:', error);
+        }
+      };
+      setTimeout(enableGlassNav, 1400);
+    }, { once: true });
     </script>
     <script type="module" src="js/app.js"></script>
 </body>
