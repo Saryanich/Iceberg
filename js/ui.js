@@ -86,6 +86,8 @@ let messageRenderSequence = 0;
 // Reuse per-chat summaries until the parent thread timestamp changes.
 // This avoids re-reading up to 200 message documents for every list repaint.
 const directChatSummaryCache = new Map();
+let lastAutoGroupsRefreshAt = 0;
+let autoGroupsRefreshInFlight = false;
 
 function pendingChatSyncStorageKey() {
     return PENDING_CHAT_SYNC_KEY + '_' + (authState.user?.uid || 'anonymous');
@@ -902,7 +904,15 @@ export async function loadChats(forceRefresh = false) {
         );
     }
 
-    loadGroups().catch(error => console.warn('[Groups] Background refresh failed:', error?.code || error));
+    // Chat-list snapshots are frequent; avoid re-reading the groups collection
+    // on every message/metadata update. Explicit group actions still call loadGroups().
+    if (!autoGroupsRefreshInFlight && Date.now() - lastAutoGroupsRefreshAt >= 15000) {
+        autoGroupsRefreshInFlight = true;
+        lastAutoGroupsRefreshAt = Date.now();
+        loadGroups()
+            .catch(error => console.warn('[Groups] Background refresh failed:', error?.code || error))
+            .finally(() => { autoGroupsRefreshInFlight = false; });
+    }
 }
 
 function renderChatItem(chat, displayPreview = '') {
