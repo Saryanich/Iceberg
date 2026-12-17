@@ -626,7 +626,8 @@
     // A visible CSS glass treatment remains active on mobile/PWA and as fallback.
     window.addEventListener('load', () => {
       const enableGlassNav = () => {
-        if (window.__icebergLiquidGlassReady || window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        if (window.__icebergLiquidGlassReady || window.matchMedia('(max-width: 760px)').matches ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches || /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
             !window.html2canvas || typeof Container !== 'function') return;
         const nav = document.querySelector('.bottom-navigation');
         if (!nav || !window.WebGLRenderingContext) return;
@@ -650,6 +651,7 @@
       };
       setTimeout(enableGlassNav, 900);
     }, { once: true });
+    </script>
     <script type="module" src="js/app.js"></script>
 </body>
 </html>
