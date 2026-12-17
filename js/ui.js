@@ -527,7 +527,7 @@ export function setTheme(theme, options = {}) {
         graphite: '#111419',
         aurora: '#081A20'
     };
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeChrome[theme] || themeChrome.dark);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeChrome[theme] || themeChrome.light);
     try { localStorage.setItem('iceberg_theme', theme); } catch {}
 
     // Keep the preference with the Global ID profile so it follows the user
