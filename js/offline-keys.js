@@ -190,7 +190,9 @@ export async function createOfflineMessageKey(chatId, messageId, senderUid, reci
         throw new Error('Не удалось определить участников зашифрованной беседы');
     }
 
-    const local = await getLocalDeviceIdentity(senderUid, false);
+    // Always ensure this authenticated sender device has a server-visible public key
+    // before creating per-device envelopes. A local key alone is not enough.
+    const local = await getLocalDeviceIdentity(senderUid, true);
     const refreshDirectories = navigator.onLine;
     const [senderDevices, recipientDirectories] = await Promise.all([
         listRegisteredDevices(senderUid, refreshDirectories),
