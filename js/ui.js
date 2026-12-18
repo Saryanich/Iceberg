@@ -2561,11 +2561,19 @@ export async function loadMessages() {
         async (snap) => {
             if (loadVersion !== messageLoadVersion || uiState.currentChatId !== chatId) return;
             let incoming = [];
-            snap.forEach(d => incoming.push({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites }));
+            snap.forEach(d => incoming.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pending: d.metadata.hasPendingWrites }));
             incoming.reverse();
             incoming = incoming.filter(message => messageTimestampMillis(message) > historyClearedAt);
 
-            const msgs = incoming;
+            const snapshotIds = new Set(incoming.map(message => message.id));
+            const locallyQueued = cachedMessages.filter(message =>
+                message?.pending === true &&
+                messageTimestampMillis(message) > historyClearedAt &&
+                !snapshotIds.has(message.id)
+            );
+            const msgs = [...incoming, ...locallyQueued].sort(
+                (a, b) => messageTimestampMillis(a) - messageTimestampMillis(b)
+            );
 
             const currentIds = Array.from(area.querySelectorAll('.message-bubble')).map(el => el.dataset.id);
             const nextIds = msgs.map(m => m.id);
@@ -2988,7 +2996,25 @@ export async function sendMessage() {
             }
         }
 
-        await setDoc(messageRef, {
+        const localMessage = {
+            id: messageRef.id,
+            text: textToSend,
+            senderId: authState.user.uid,
+            senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
+            timestamp: new Date(),
+            read: false,
+            encrypted,
+            cryptoVersion,
+            type: 'text',
+            replyTo: replyToAtSend || null,
+            reactions: {},
+            pending: true
+        };
+        await DB.appendCachedMessage(chatIdAtSend, localMessage);
+
+        // Firestore applies the write to its local persistent cache immediately
+        // and syncs it when connectivity returns. Keep the composer responsive.
+        const syncPromise = setDoc(messageRef, {
             text: textToSend,
             senderId: authState.user.uid,
             senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
@@ -2999,6 +3025,15 @@ export async function sendMessage() {
             type: 'text',
             replyTo: replyToAtSend || null,
             reactions: {}
+        });
+        syncPromise.then(() => {
+            DB.updateCachedMessage(chatIdAtSend, messageRef.id, { pending: false }).catch(() => {});
+        }).catch(error => {
+            console.error('[Messages] Сервер отклонил отложенную отправку:', error?.code || error);
+            DB.removeCachedMessage(chatIdAtSend, messageRef.id).catch(() => {});
+            if (uiState.currentChatId === chatIdAtSend) {
+                showToast('Сообщение не доставлено: ' + (error?.message || error?.code || 'ошибка синхронизации'), 'error', 6000);
+            }
         });
 
         const safePreview = isEncryptedConversation(chatContext) ? 'Сообщение' : originalText;
@@ -3161,7 +3196,22 @@ export async function sendSticker(sticker) {
             }
         }
 
-        await setDoc(messageRef, {
+        const stickerMessage = {
+            id: messageRef.id,
+            text,
+            senderId: authState.user.uid,
+            senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
+            timestamp: new Date(),
+            read: false,
+            encrypted,
+            cryptoVersion,
+            type: 'sticker',
+            replyTo: uiState.replyTo || null,
+            reactions: {},
+            pending: true
+        };
+        await DB.appendCachedMessage(chatContext.chatId, stickerMessage);
+        const stickerSync = setDoc(messageRef, {
             text,
             senderId: authState.user.uid,
             senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
@@ -3172,6 +3222,13 @@ export async function sendSticker(sticker) {
             type: 'sticker',
             replyTo: uiState.replyTo || null,
             reactions: {}
+        });
+        stickerSync.then(() => {
+            DB.updateCachedMessage(chatContext.chatId, messageRef.id, { pending: false }).catch(() => {});
+        }).catch(error => {
+            console.error('[Sticker] Сервер отклонил отложенную отправку:', error?.code || error);
+            DB.removeCachedMessage(chatContext.chatId, messageRef.id).catch(() => {});
+            showToast('Стикер не доставлен: ' + (error?.message || error?.code || 'ошибка синхронизации'), 'error', 6000);
         });
         cancelReply();
 
