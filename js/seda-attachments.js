@@ -131,16 +131,16 @@ export async function encryptSedaAttachment(blob, chatKey, name = 'file') {
     if (blob.size > MAX_ATTACHMENT_BYTES) throw new Error('Файл превышает лимит 25 МиБ');
     if (!chatKey?.startsWith('SEDAKEY:')) throw new Error('Не готов ключ SEDA для вложения');
 
+    // Match the original Saryanich/c2a File -> Code path byte-for-byte:
+    // original file bytes are placed directly in the C2F7 v7 container.
+    // No pre-compression or media transcoding is applied to new uploads.
     const original = new Uint8Array(await blob.arrayBuffer());
-    const packed = await gzipIfSmaller(original);
     const metadata = {
         name: String(name || 'file').slice(0, 240),
         type: blob.type || 'application/octet-stream',
-        size: packed.bytes.length,
-        originalSize: original.length,
-        compression: packed.compression
+        size: original.length
     };
-    const c2aBytes = encodeC2A(packed.bytes, metadata);
+    const c2aBytes = encodeC2A(original, metadata);
 
     // The per-message SEDA key is unique and is already distributed to recipient devices
     // by SEDA Offline envelopes. Encrypt the complete C2A container exactly once.
@@ -257,19 +257,27 @@ export async function decryptSedaAttachment(input, meta, chatKey) {
     const c2aBytes = await sedaUltraDecryptBytesOnce(ciphertext, meta.iv, chatKey);
     const decoded = decodeC2A(c2aBytes);
     const details = decoded.metadata;
-    if (typeof details.name !== 'string' || typeof details.type !== 'string' ||
-        !Number.isSafeInteger(details.originalSize) || details.originalSize < 0 || details.originalSize > MAX_ATTACHMENT_BYTES) {
+    if (typeof details.name !== 'string' || typeof details.type !== 'string') {
+        throw new Error('Некорректные метаданные C2A');
+    }
+    // New original C2A payloads use {name,type,size}. Older Iceberg payloads
+    // may additionally contain originalSize/compression=gzip; keep them readable.
+    const legacyCompressed = details.compression === 'gzip';
+    const expectedSize = Number.isSafeInteger(details.originalSize)
+        ? details.originalSize
+        : details.size;
+    if (!Number.isSafeInteger(expectedSize) || expectedSize < 0 || expectedSize > MAX_ATTACHMENT_BYTES) {
         throw new Error('Некорректный исходный размер C2A');
     }
     let restoredBytes;
-    if (details.compression === 'gzip') {
+    if (legacyCompressed) {
         restoredBytes = await gunzip(decoded.payload);
-    } else if (details.compression === 'none') {
+    } else if (!details.compression || details.compression === 'none') {
         restoredBytes = decoded.payload;
     } else {
         throw new Error('Неизвестный способ сжатия вложения');
     }
-    if (restoredBytes.length !== details.originalSize) {
+    if (restoredBytes.length !== expectedSize) {
         throw new Error('Размер восстановленного файла не совпадает');
     }
     const mimeType = details.type || 'application/octet-stream';
@@ -279,6 +287,6 @@ export async function decryptSedaAttachment(input, meta, chatKey) {
         fileName: details.name || 'file',
         size: restored.size,
         mimeType,
-        compression: details.compression
+        compression: details.compression || 'none'
     };
 }
