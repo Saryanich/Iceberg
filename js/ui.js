@@ -1963,7 +1963,7 @@ export async function selectChat(chat) {
     renderChatHeader();
     document.getElementById('chatInputArea').style.display = 'flex';
     const chatSettingsButton = document.getElementById('chatSettingsBtn');
-    if (chatSettingsButton) chatSettingsButton.style.display = 'none';
+    if (chatSettingsButton) { chatSettingsButton.hidden = true; chatSettingsButton.style.display = 'none'; }
     document.getElementById('clearChatBtn').style.display = 'inline-block';
     document.getElementById('deleteChatBtn').style.display = 'inline-block';
     const messagesArea = document.getElementById('messagesArea');
@@ -2036,7 +2036,7 @@ export async function selectGroup(group) {
     uiState.currentChatKey = null;
     uiState.sedaSessionReady = false;
     const chatSettingsButton = document.getElementById('chatSettingsBtn');
-    if (chatSettingsButton) chatSettingsButton.style.display = 'inline-flex';
+    if (chatSettingsButton) { chatSettingsButton.hidden = false; chatSettingsButton.style.display = 'inline-flex'; }
     document.getElementById('chatInputArea').style.display = 'flex';
     document.getElementById('clearChatBtn').style.display = 'inline-block';
     document.getElementById('deleteChatBtn').style.display = 'none';
@@ -2154,7 +2154,7 @@ export async function selectChannel(channel) {
     uiState.sedaSessionReady = false;
     uiState.currentChatKey = null;
     const settingsButton = document.getElementById('chatSettingsBtn');
-    if (settingsButton) settingsButton.style.display = 'none';
+    if (settingsButton) { settingsButton.hidden = true; settingsButton.style.display = 'none'; }
     document.getElementById('chatInputArea').style.display = 'none';
     document.getElementById('clearChatBtn').style.display = 'none';
     document.getElementById('deleteChatBtn').style.display = 'none';
@@ -2184,7 +2184,7 @@ export async function selectChannel(channel) {
         if (selectionId !== chatSelectionSequence || authState.user?.uid !== uid) return;
         uiState.currentChannel = freshChannel;
         renderChatHeader();
-        if (settingsButton) settingsButton.style.display = freshChannel.isAdmin ? 'inline-flex' : 'none';
+        if (settingsButton) { settingsButton.hidden = !freshChannel.isAdmin; settingsButton.style.display = freshChannel.isAdmin ? 'inline-flex' : 'none'; }
         document.getElementById('clearChatBtn').style.display = freshChannel.isAdmin ? 'inline-block' : 'none';
 
         if (freshChannel.isAdmin) {
