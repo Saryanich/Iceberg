@@ -1125,10 +1125,11 @@ function bindUIEvents() {
     });
 
     document.querySelector('.back-btn').onclick = closeChat;
-    document.getElementById('chatSettingsBtn')?.addEventListener('click', async () => {
+    document.querySelector('.header-buttons')?.addEventListener('click', async (event) => {
+        if (!event.target.closest('#chatSettingsBtn')) return;
         if (uiState.currentGroup?.id) {
             await showGroupInfo();
-        } else if (uiState.currentChannel?.id) {
+        } else if (uiState.currentChannel?.id && uiState.currentChannel.isAdmin) {
             await showChannelSettings();
         }
     });
