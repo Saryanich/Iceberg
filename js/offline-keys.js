@@ -191,11 +191,12 @@ export async function createOfflineMessageKey(chatId, messageId, senderUid, reci
     }
 
     const local = await getLocalDeviceIdentity(senderUid, false);
+    const refreshDirectories = navigator.onLine;
     const [senderDevices, recipientDirectories] = await Promise.all([
-        listRegisteredDevices(senderUid),
+        listRegisteredDevices(senderUid, refreshDirectories),
         Promise.all(recipients.map(async uid => ({
             uid,
-            devices: await listRegisteredDevices(uid)
+            devices: await listRegisteredDevices(uid, refreshDirectories)
         })))
     ]);
 
