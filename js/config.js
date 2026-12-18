@@ -32,23 +32,10 @@ export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence).catch(console.error);
 
-// iOS browsers and installed PWAs share WebKit storage behavior. Use Firestore's
-// memory cache there so startup does not depend on IndexedDB persistence being
-// available or responsive. Iceberg's own IndexedDB cache remains responsible for
-// locally saved profiles, lists, messages and SEDA identities. Other browsers keep
-// persistent multi-tab Firestore caching with a memory fallback when unavailable.
-function isIOSWebKit() {
-    if (typeof navigator === 'undefined') return false;
-    return /iPhone|iPad|iPod/i.test(navigator.userAgent)
-        || (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
-}
-
+// Persistent Firestore cache is required for durable offline message delivery.
+// WebKit/Safari supports persistent cache; if the browser or storage mode rejects it,
+// fall back to memory cache without preventing app startup.
 function createFirestoreInstance() {
-    if (isIOSWebKit()) {
-        console.info('[Firebase] iOS/WebKit: Firestore memory cache enabled; Iceberg local cache remains active');
-        return initializeFirestore(app, { localCache: memoryLocalCache() });
-    }
-
     try {
         return initializeFirestore(app, {
             localCache: persistentLocalCache({
@@ -60,8 +47,6 @@ function createFirestoreInstance() {
         try {
             return initializeFirestore(app, { localCache: memoryLocalCache() });
         } catch (fallbackError) {
-            // If initialization already created the default instance before failing,
-            // retrieve it instead of preventing every app module from importing.
             console.error('[Firebase] Firestore fallback initialization failed:', fallbackError);
             return getFirestore(app);
         }
