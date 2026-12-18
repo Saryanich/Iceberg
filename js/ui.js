@@ -2654,7 +2654,7 @@ async function renderMessage(msg) {
     // Normalize transport whitespace/BOM before checking SEDA markers. Some older
     // cached records contain a leading line break, which must never expose ciphertext.
     const storedText = typeof msg.text === 'string'
-        ? msg.text.replace(/^\\uFEFF/, '').trimStart()
+        ? msg.text.replace(String.fromCharCode(0xFEFF), '').trimStart()
         : '';
     const offlinePayload = isOfflineTextPayload(storedText);
     const keyEnvelopePayload = isOfflineKeyEnvelope(storedText);
