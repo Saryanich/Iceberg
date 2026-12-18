@@ -470,7 +470,6 @@
         </div>
     </div>
 
-    <!-- Встроенная техническая консоль Eruda подключается асинхронно и не блокирует запуск мессенджера. -->
     <!-- ПЛЮС-МЕНЮ -->
     <div id="plusMenu" class="plus-menu" role="menu" aria-label="Создать или найти">
         <button class="plus-menu-item" type="button" role="menuitem">🔎 Найти контакт</button>
@@ -597,28 +596,6 @@
                 showStartupError();
             }
         }, true);
-    })();
-    </script>
-    <script>
-    // Полноценная встроенная консоль: Console, Network, Resources, Elements и Info.
-    (() => {
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/eruda@3.4.3/eruda.min.js';
-        script.async = true;
-        script.onload = () => {
-            if (!window.eruda) return;
-            window.eruda.init({
-                tool: ['console', 'network', 'resources', 'elements', 'info', 'sources'],
-                useShadowDom: true,
-                autoScale: true
-            });
-            window.__icebergConsoleReady = true;
-            console.info('[Iceberg] Встроенная консоль Eruda готова');
-        };
-        script.onerror = () => {
-            console.error('[Iceberg] Не удалось загрузить Eruda с CDN');
-        };
-        document.head.appendChild(script);
     })();
     </script>
     <script>
