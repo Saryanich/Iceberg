@@ -541,6 +541,12 @@ function bindUIEvents() {
         const offline = document.getElementById('offlineScreen');
         const status = document.getElementById('offlineStatusText');
         if (offline && !offline.hidden && status) status.textContent = 'Интернет появился — нажмите «Перезагрузить»';
+
+        // Firestore resumes its durable write queue automatically. Retry Iceberg's
+        // auxiliary chat metadata queue as soon as connectivity returns as well.
+        flushPendingChatSyncs().catch(error =>
+            console.warn('[Offline sync] Не удалось продолжить очередь чатов:', error?.code || error)
+        );
     });
     document.getElementById('loginPassword')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') handleLoginClick();
