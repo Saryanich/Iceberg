@@ -3,8 +3,6 @@ import { APP_LOGO, STICKERS } from './config.js';
 import {
     authState,
     handleAuthLogin,
-    verify2FA,
-    cancel2FA,
     login,
 
     logout,
@@ -199,72 +197,9 @@ function showMessengerScreen() {
     app.addEventListener('animationend', () => app.classList.remove('interface-enter'), { once: true });
 }
 
-function show2FAScreen() {
-    document.getElementById('twoFactorScreen').classList.add('active');
-    document.getElementById('code1')?.focus();
-    document.getElementById('newDeviceInfo').textContent =
-        `🆕 Новое устройство · IP: ${authState.currentIP || '...'}`;
-}
-
-function hide2FAScreen() {
-    document.getElementById('twoFactorScreen').classList.remove('active');
-    ['code1', 'code2', 'code3', 'code4'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = '';
-    });
-    document.getElementById('trustDevice').checked = false;
-}
-
 async function handleLoginClick() {
     // Ввод пароля и подтверждение входа выполняются только на Global ID.
     redirectToGlobalIdLogin();
-}
-
-function setup2FAInputs() {
-    for (let i = 1; i <= 4; i++) {
-        const el = document.getElementById(`code${i}`);
-        if (!el) continue;
-        el.addEventListener('input', (e) => {
-            e.target.value = e.target.value.replace(/[^0-9]/g, '');
-            if (e.target.value.length === 1 && i < 4) {
-                document.getElementById(`code${i + 1}`)?.focus();
-            }
-        });
-        el.addEventListener('keydown', (e) => {
-            if (e.key === 'Backspace' && !el.value && i > 1) {
-                document.getElementById(`code${i - 1}`)?.focus();
-            }
-            if (e.key === 'Enter') handle2FAVerify();
-        });
-    }
-}
-
-async function handle2FAVerify() {
-    const code = ['code1', 'code2', 'code3', 'code4']
-        .map(id => document.getElementById(id).value).join('');
-
-    if (code.length !== 4) {
-        showToast('Введите 4 цифры', 'error');
-        return;
-    }
-
-    const trust = document.getElementById('trustDevice').checked;
-    const res = await verify2FA(code, trust);
-
-    if (!res.success) {
-        showToast(res.error || 'Неверный код', 'error');
-        return;
-    }
-
-    hide2FAScreen();
-    const booted = await bootMessenger(res.user, res.data);
-    if (booted) { hideLoading(); showMessengerScreen(); }
-}
-
-async function handle2FACancel() {
-    await cancel2FA();
-    hide2FAScreen();
-    showAuthScreen();
 }
 
 async function syncPublicProfile(user = authState.user, profile = authState.userData) {
@@ -406,7 +341,6 @@ function setupAuthState() {
         // The initial Firebase restoration is handled by waitForFirebaseAuthAndRoute().
         // Ignore this listener during startup to avoid duplicate device checks / 2FA prompts.
         if (initialAuthRouting) return;
-        if (authState.awaitingTwoFactor) return;
 
         if (!user) {
             if (navigator.onLine) redirectToGlobalIdLogin();
@@ -439,10 +373,6 @@ function setupAuthState() {
                             clearTimeout(timeoutId);
                             resolve({ type: 'success', user: u, data });
                         },
-                        onNeed2FA: () => {
-                            clearTimeout(timeoutId);
-                            resolve({ type: '2fa' });
-                        },
                         onLocked: () => {
                             clearTimeout(timeoutId);
                             resolve({ type: 'locked' });
@@ -463,10 +393,6 @@ function setupAuthState() {
                 if (result.type === 'success') {
                     const booted = await bootMessenger(result.user, result.data);
                     if (!booted) return;
-                } else if (result.type === '2fa') {
-                    document.getElementById('authMessage').style.display = 'none';
-                    showAuthScreen();
-                    show2FAScreen();
                 } else if (result.type === 'locked') {
                     document.getElementById('loginMode').style.display = 'none';
                     document.getElementById('blockedMode').style.display = 'block';
@@ -594,8 +520,6 @@ function bindUIEvents() {
         window.open('https://saryanich.github.io/TLC-services/', '_blank', 'noopener');
     });
 
-    document.querySelector('#twoFactorScreen .btn-primary').onclick = handle2FAVerify;
-    document.querySelector('#twoFactorScreen .btn-secondary').onclick = handle2FACancel;
 
     const openProfileModal = () => {
         const d = authState.userData;
@@ -2182,13 +2106,6 @@ async function waitForFirebaseAuthAndRoute() {
                             finish();
                         }
                     },
-                    onNeed2FA: () => {
-                        if (finished) return;
-                        hideLoading();
-                        showAuthScreen();
-                        show2FAScreen();
-                        finish();
-                    },
                     onLocked: () => {
                         if (finished) return;
                         hideLoading();
@@ -2243,7 +2160,6 @@ async function initializeAppFlow() {
     }).catch(e => console.warn('[SW]', e));
 
     bindUIEvents();
-    setup2FAInputs();
     setupAuthSyncEvents();
     setupAuthState();
     bootTrace('Обработчики интерфейса подключены');
