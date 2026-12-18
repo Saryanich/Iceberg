@@ -1,7 +1,7 @@
 import { auth, db } from './config.js';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { doc, getDoc, updateDoc, setDoc, collection, query, where, getDocs, getDocFromServer, serverTimestamp, arrayUnion, arrayRemove, limit, runTransaction, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { hash2FACode, sha256Hex } from './crypto.js';
+import { doc, getDoc, updateDoc, setDoc, collection, query, where, getDocs, getDocFromServer, serverTimestamp, arrayUnion, arrayRemove, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { sha256Hex } from './crypto.js';
 import { cleanupPush } from './push.js';
  
 const AUTH_CACHE_KEY = 'iceberg_auth_cache_v1';
@@ -15,8 +15,6 @@ const CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 export const authState = {
     user: null,
     userData: null,
-    pendingUser: null,
-    awaitingTwoFactor: false,
     deviceFingerprint: null,
     deviceToken: null,
     legacyDeviceToken: null,
@@ -315,53 +313,12 @@ async function addKnownDevice(uid) {
                 lastUsed: new Date()
             })
         });
-    } catch (e) {}
-}
-
-// Лёгкое обратимое кодирование для отображения кода в Global ID.
-// ВАЖНО: это обфускация, а не криптографическая защита; секреты в публичном JS скрыть нельзя.
-function encode2FACodeForDisplay(code, uid) {
-    const key = `${uid}|iceberg_2fa_display_v1`;
-    const encoded = Array.from(String(code), (char, i) =>
-        String.fromCharCode(char.charCodeAt(0) ^ key.charCodeAt(i % key.length))
-    ).join('');
-    return btoa(encoded);
-}
-
-async function generate2FACode(uid) {
-    const range = 9000;
-    const ceiling = Math.floor(0x100000000 / range) * range;
-    const values = new Uint32Array(1);
-    let value;
-    do {
-        crypto.getRandomValues(values);
-        value = values[0];
-    } while (value >= ceiling);
-    const code = String(1000 + (value % range));
-    const hash = await hash2FACode(code, uid);
-    // Do not swallow persistence errors: showing a code that was not saved creates a broken flow.
-    await updateDoc(doc(db, 'users', uid), {
-        twoFactorCodeHash: hash,
-        twoFactorCodeEncrypted: encode2FACodeForDisplay(code, uid),
-        twoFactorCodeExpires: new Date(Date.now() + 5 * 60 * 1000),
-        pendingDeviceInfo: { ip: authState.currentIP || 'unknown', userAgent: navigator.userAgent, requestedAt: new Date() }
-    });
-    return code;
-}
-
-async function verify2FACode(uid, code) {
-    try {
-        const d = await getDoc(doc(db, 'users', uid));
-        const data = d.data();
-        if (!data?.twoFactorCodeHash) return false;
-        const exp = data.twoFactorCodeExpires?.toDate?.();
-        if (exp && exp < new Date()) return false;
-        return (await hash2FACode(code, uid)) === data.twoFactorCodeHash;
+        return true;
     } catch (e) { return false; }
 }
 
 export async function handleAuthLogin(user, callbacks = {}) {
-    const { onSuccess, onNeed2FA, onLocked, onError } = callbacks;
+    const { onSuccess, onLocked, onError } = callbacks;
     try {
         await waitForAuthReady();
         // Global ID email ownership must be confirmed before any Iceberg session is opened.
@@ -369,8 +326,6 @@ export async function handleAuthLogin(user, callbacks = {}) {
             clearAuthCache();
             authState.user = null;
             authState.userData = null;
-            authState.pendingUser = null;
-            authState.awaitingTwoFactor = false;
             await signOutAndCleanupPush();
             onError?.('Подтвердите электронную почту через письмо от Global ID, затем войдите снова.');
             return;
@@ -396,26 +351,35 @@ export async function handleAuthLogin(user, callbacks = {}) {
         }
         updateDoc(doc(db, 'users', user.uid), { icebergLastLogin: serverTimestamp() }).catch(() => {});
 
-        const known = await isDeviceKnown(user.uid, data);
-        if (known) {
-            updateDoc(doc(db, 'users', user.uid), {
-                online: true, lastSeen: serverTimestamp(),
-                currentIP: authState.currentIP || 'unknown', currentDevice: authState.deviceFingerprint
-            }).catch(() => {});
-            updatePublicPresence(user.uid, true).catch(error =>
-                console.warn('[Presence] Не удалось включить статус:', error)
-            );
-
-            authState.user = user; authState.userData = data;
-            startDeviceSessionWatcher(user.uid);
-            saveAuthCache(user.uid, data);
-            onSuccess?.(user, data);
-        } else {
-            authState.awaitingTwoFactor = true;
-            authState.pendingUser = user;
-            const code = await generate2FACode(user.uid);
-            onNeed2FA?.(code);
+        const deviceToken = authState.deviceToken || getPersistentDeviceToken();
+        if (deviceToken && (data.revokedDeviceTokens || []).includes(deviceToken)) {
+            clearAuthCache();
+            await signOutAndCleanupPush();
+            onError?.('Это устройство отозвано в Global ID. Удалите его из списка отозванных устройств перед повторным входом.');
+            return;
         }
+
+        // Global ID has already authenticated this Firebase session (including its
+        // own 2FA). Iceberg must not issue a second code. Register a new device
+        // as trusted after that successful SSO session, while preserving revocations.
+        const known = await isDeviceKnown(user.uid, data);
+        if (!known) {
+            const saved = await addKnownDevice(user.uid);
+            if (!saved) console.warn('[Auth] Не удалось сохранить доверенное устройство; вход Global ID остаётся действительным.');
+        }
+
+        updateDoc(doc(db, 'users', user.uid), {
+            online: true, lastSeen: serverTimestamp(),
+            currentIP: authState.currentIP || 'unknown', currentDevice: authState.deviceFingerprint
+        }).catch(() => {});
+        updatePublicPresence(user.uid, true).catch(error =>
+            console.warn('[Presence] Не удалось включить статус:', error)
+        );
+
+        authState.user = user; authState.userData = data;
+        startDeviceSessionWatcher(user.uid);
+        saveAuthCache(user.uid, data);
+        onSuccess?.(user, data);
     } catch (e) {
         // Only permit cached rendering when the browser explicitly reports offline.
         // Permission errors, missing documents and other online failures must not bypass checks.
@@ -486,64 +450,6 @@ async function syncUserFromServer(uid) {
             console.warn('[Presence] Не удалось обновить статус:', error)
         );
     } catch (e) {}
-}
-
-export async function verify2FA(code, trustDevice = false) {
-    if (!authState.pendingUser) throw new Error('Нет ожидающего пользователя');
-    if (!/^\d{4}$/.test(code)) return { success: false, error: 'Код должен быть из 4 цифр' };
-    if (!checkRateLimit('2fa', 5, 5 * 60 * 1000)) return { success: false, error: 'Слишком много попыток. Подождите 5 минут' };
-
-    const user = authState.pendingUser;
-    const userRef = doc(db, 'users', user.uid);
-    let verification;
-    try {
-        // Consume the code atomically so two simultaneous requests cannot both use it.
-        verification = await runTransaction(db, async (transaction) => {
-            const snap = await transaction.get(userRef);
-            if (!snap.exists()) return { success: false, error: 'Профиль не найден' };
-            const data = snap.data();
-            if (data.accountLocked === true) return { success: false, error: 'Аккаунт заблокирован' };
-            const expires = data.twoFactorCodeExpires?.toDate?.() || null;
-            if (!data.twoFactorCodeHash || (expires && expires < new Date())) {
-                return { success: false, error: 'Код отсутствует или истёк. Запросите новый.' };
-            }
-            if ((await hash2FACode(code, user.uid)) !== data.twoFactorCodeHash) {
-                return { success: false, error: 'Неверный или истёкший код' };
-            }
-            transaction.update(userRef, {
-                twoFactorCodeHash: null, twoFactorCodeEncrypted: null, twoFactorCodePlain: null,
-                twoFactorCodeExpires: null, pendingDeviceInfo: null,
-                online: true, lastSeen: serverTimestamp(),
-                currentIP: authState.currentIP || 'unknown',
-                currentDevice: authState.deviceFingerprint
-            });
-            return { success: true };
-        });
-    } catch (error) {
-        console.error('[2FA] Не удалось проверить код:', error);
-        return { success: false, error: 'Не удалось проверить код. Проверьте соединение и повторите попытку.' };
-    }
-
-    if (!verification.success) return verification;
-    if (trustDevice) await addKnownDevice(user.uid);
-
-    authState.awaitingTwoFactor = false;
-    authState.user = user;
-    authState.pendingUser = null;
-    startDeviceSessionWatcher(user.uid);
-    const ud = await getDoc(userRef);
-    authState.userData = ud.data();
-    if (authState.userData) saveAuthCache(user.uid, authState.userData);
-    updatePublicPresence(user.uid, true).catch(error =>
-        console.warn('[Presence] Не удалось включить статус после 2FA:', error)
-    );
-    resetFailedAttempts();
-    return { success: true, user, data: authState.userData };
-}
-
-export async function cancel2FA() {
-    authState.awaitingTwoFactor = false; authState.pendingUser = null;
-    try { await signOutAndCleanupPush(); } catch {}
 }
 
 // ===================================================================
@@ -650,8 +556,6 @@ export async function logout() {
     authState.user = null;
     authState.userData = null;
     authState.restoredFromCache = false;
-    authState.awaitingTwoFactor = false;
-    authState.pendingUser = null;
 
     window.dispatchEvent(new CustomEvent('iceberg:force-logout', { detail: { reason: 'manual' } }));
 
