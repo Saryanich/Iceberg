@@ -6094,3 +6094,47 @@ body {
         max-height: 66px !important;
     }
 }
+
+
+/* Search strip: remove the rectangular backing behind the search control. */
+#sidebar .search-area,
+#sidebar .search-area::before,
+#sidebar .search-area::after {
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    border: 0 !important;
+}
+#sidebar .search-area {
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+}
+#sidebar .search-input,
+#sidebar .search-input:focus {
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+}
+
+/* iOS Home Screen: size the actual root to the large viewport.
+   Keep safe-area padding only on the controls that need it. */
+@media (max-width: 768px) and (display-mode: standalone),
+       (max-width: 768px) and (display-mode: fullscreen) {
+    html,
+    body {
+        height: 100vh !important;
+        min-height: 100vh !important;
+        max-height: 100vh !important;
+    }
+    body {
+        position: fixed !important;
+        inset: 0 !important;
+    }
+    .app-container,
+    #messengerApp.messenger-container,
+    #sidebar.sidebar {
+        height: 100vh !important;
+        min-height: 100vh !important;
+        max-height: 100vh !important;
+    }
+}
