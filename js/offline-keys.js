@@ -34,9 +34,20 @@ function getDeviceId(uid) {
     }
 }
 
+function rotateDeviceId(uid) {
+    const storageKey = DEVICE_STORAGE_PREFIX + uid;
+    try {
+        const id = generateId('device');
+        localStorage.setItem(storageKey, id);
+        return id;
+    } catch (error) {
+        throw new Error('Не удалось обновить идентификатор устройства. Разрешите локальное хранилище Iceberg.');
+    }
+}
+
 export async function getLocalDeviceIdentity(uid, register = true) {
     if (!uid) throw new Error('Нет пользователя для SEDA');
-    const deviceId = getDeviceId(uid);
+    let deviceId = getDeviceId(uid);
     let identity = await DB.getDeviceIdentity(deviceId);
 
     if (identity && identity.uid !== uid) {
@@ -45,6 +56,12 @@ export async function getLocalDeviceIdentity(uid, register = true) {
     }
 
     if (!identity?.privateKey || !identity.publicKey) {
+        // IndexedDB may have been cleared while localStorage still contains the
+        // old device ID. Never publish a newly generated public key under that ID:
+        // historical message envelopes are encrypted for the previous public key.
+        // Keep the old server registration intact and register this browser as new.
+        if (!identity) deviceId = rotateDeviceId(uid);
+
         const pair = await generateECDHKeyPair();
         const publicKey = await exportPublicKey(pair);
         const privateKey = await exportPrivateKey(pair);
