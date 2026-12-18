@@ -1962,8 +1962,6 @@ export async function selectChat(chat) {
     // thread/profile read could make chat rows appear completely unclickable.
     renderChatHeader();
     document.getElementById('chatInputArea').style.display = 'flex';
-    const chatSettingsButton = document.getElementById('chatSettingsBtn');
-    if (chatSettingsButton) { chatSettingsButton.hidden = true; chatSettingsButton.style.display = 'none'; }
     document.getElementById('clearChatBtn').style.display = 'inline-block';
     document.getElementById('deleteChatBtn').style.display = 'inline-block';
     const messagesArea = document.getElementById('messagesArea');
@@ -2035,8 +2033,6 @@ export async function selectGroup(group) {
     uiState.currentChatId = chatId;
     uiState.currentChatKey = null;
     uiState.sedaSessionReady = false;
-    const chatSettingsButton = document.getElementById('chatSettingsBtn');
-    if (chatSettingsButton) { chatSettingsButton.hidden = false; chatSettingsButton.style.display = 'inline-flex'; }
     document.getElementById('chatInputArea').style.display = 'flex';
     document.getElementById('clearChatBtn').style.display = 'inline-block';
     document.getElementById('deleteChatBtn').style.display = 'none';
@@ -2153,8 +2149,6 @@ export async function selectChannel(channel) {
     uiState.currentChatId = chatId;
     uiState.sedaSessionReady = false;
     uiState.currentChatKey = null;
-    const settingsButton = document.getElementById('chatSettingsBtn');
-    if (settingsButton) { settingsButton.hidden = true; settingsButton.style.display = 'none'; }
     document.getElementById('chatInputArea').style.display = 'none';
     document.getElementById('clearChatBtn').style.display = 'none';
     document.getElementById('deleteChatBtn').style.display = 'none';
@@ -2184,7 +2178,6 @@ export async function selectChannel(channel) {
         if (selectionId !== chatSelectionSequence || authState.user?.uid !== uid) return;
         uiState.currentChannel = freshChannel;
         renderChatHeader();
-        if (settingsButton) { settingsButton.hidden = !freshChannel.isAdmin; settingsButton.style.display = freshChannel.isAdmin ? 'inline-flex' : 'none'; }
         document.getElementById('clearChatBtn').style.display = freshChannel.isAdmin ? 'inline-block' : 'none';
 
         if (freshChannel.isAdmin) {
@@ -2243,6 +2236,27 @@ export async function selectChannel(channel) {
         });
     }
 }
+function ensureChatSettingsButton(shouldExist) {
+    const header = document.querySelector('#chatScreen .header-buttons');
+    if (!header) return null;
+    let button = header.querySelector('#chatSettingsBtn');
+    if (!shouldExist) {
+        button?.remove();
+        return null;
+    }
+    if (!button) {
+        button = document.createElement('button');
+        button.id = 'chatSettingsBtn';
+        button.className = 'btn-icon';
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Настройки группы или канала');
+        button.title = 'Настройки';
+        button.textContent = '⚙️';
+        header.prepend(button);
+    }
+    return button;
+}
+
 function renderChatHeader() {
     const c = uiState.currentChat;
     const g = uiState.currentGroup;
@@ -2253,6 +2267,7 @@ function renderChatHeader() {
     const statusEl = document.getElementById('chatStatus');
     const messageInput = document.getElementById('messageInput');
     const sendButton = document.getElementById('chatSend');
+    ensureChatSettingsButton(!!g || (!!ch && !!ch.isAdmin));
     const canPublish = !ch || !!ch.isAdmin;
     if (messageInput) {
         messageInput.disabled = !canPublish;
@@ -2308,8 +2323,6 @@ export function closeChat() {
     }
     closeCurrentSubscriptions();
     document.getElementById('chatInputArea').style.display = 'none';
-    const chatSettingsButton = document.getElementById('chatSettingsBtn');
-    if (chatSettingsButton) chatSettingsButton.style.display = 'none';
     uiState.currentChat = null;
     uiState.currentGroup = null;
     uiState.currentChannel = null;
