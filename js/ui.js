@@ -2651,18 +2651,26 @@ async function renderMessage(msg) {
     if (msg.pending) div.classList.add('sending');
 
     let displayText = msg.deleted ? '🗑 Удалено' : (msg.text || '');
+    // Normalize transport whitespace/BOM before checking SEDA markers. Some older
+    // cached records contain a leading line break, which must never expose ciphertext.
+    const storedText = typeof msg.text === 'string'
+        ? msg.text.replace(/^\\uFEFF/, '').trimStart()
+        : '';
+    const offlinePayload = isOfflineTextPayload(storedText);
+    const keyEnvelopePayload = isOfflineKeyEnvelope(storedText);
+    const ultraPayload = isSedaUltraPayload(storedText);
     // The SEDA prefix is authoritative even when an older sender omitted the encrypted flag.
     const isEncrypted = !msg.deleted && (
         msg.encrypted === true || msg.mediaEncrypted === true ||
         msg.cryptoVersion === 'SEDA_OFFLINE_1' ||
-        isOfflineTextPayload(msg.text) || isSedaUltraPayload(msg.text)
+        offlinePayload || ultraPayload
     );
     let isDecrypted = false;
     let messageKey = null;
 
-    if (!msg.deleted && (msg.cryptoVersion === 'SEDA_OFFLINE_1' || isOfflineTextPayload(msg.text) || isOfflineKeyEnvelope(msg.keyEnvelope))) {
+    if (!msg.deleted && (msg.cryptoVersion === 'SEDA_OFFLINE_1' || offlinePayload || keyEnvelopePayload || isOfflineKeyEnvelope(msg.keyEnvelope))) {
         try {
-            const payload = isOfflineTextPayload(msg.text) ? msg.text : msg.keyEnvelope;
+            const payload = offlinePayload ? storedText : msg.keyEnvelope;
             const opened = await decryptOfflineMessage(
                 uiState.currentChatId, msg.id, payload, authState.user.uid
             );
@@ -2681,12 +2689,12 @@ async function renderMessage(msg) {
             displayText = msg.type === 'text' ? '[Не удалось открыть сообщение]' : '';
         }
     } else if (!msg.deleted && isEncrypted && msg.text) {
-        if (isSedaUltraPayload(msg.text)) {
+        if (ultraPayload) {
             const chatIdAtRender = uiState.currentChatId;
             const localKey = uiState.currentChatKey ||
                 await DB.getChatKey(chatIdAtRender).catch(() => null);
             if (localKey?.startsWith('SEDAKEY:')) {
-                const decrypted = await sedaUltraDecrypt(msg.text, localKey);
+                const decrypted = await sedaUltraDecrypt(storedText, localKey);
                 if (decrypted !== null) {
                     displayText = decrypted;
                     isDecrypted = true;
@@ -2704,6 +2712,15 @@ async function renderMessage(msg) {
             displayText = '[Сообщение недоступно на этом устройстве]';
             div.classList.add('message-seda');
         }
+    }
+
+    // Last-resort rendering guard: never show SEDA transport envelopes as chat text,
+    // even if a malformed legacy record bypassed one of the decrypt branches above.
+    if (!msg.deleted && !isDecrypted &&
+        (offlinePayload || keyEnvelopePayload || ultraPayload ||
+         msg.cryptoVersion === 'SEDA_OFFLINE_1' || msg.cryptoVersion === 'SEDA_ULTRA_1')) {
+        displayText = '[Сообщение недоступно на этом устройстве]';
+        div.classList.add('message-seda');
     }
 
     let mediaSrc = null;
