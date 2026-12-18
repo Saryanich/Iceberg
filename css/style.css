@@ -5929,3 +5929,33 @@ body.theme-dark, body.theme-light {
   #chatScreen .chat-msg-audio { width:280px; }
 }
 @media (min-width: 1400px) and (orientation: landscape) { #chatScreen .chat-msg-video { max-height:560px; } }
+
+
+/* Desktop liquid-glass navigation stays pinned to the bottom of the sidebar. */
+@media (min-width: 761px) and (orientation: landscape) {
+    #sidebar.sidebar { position: relative; min-height: 0; }
+    #sidebar > .iceberg-liquid-glass-nav {
+        position: absolute !important;
+        left: 12px !important;
+        right: 12px !important;
+        bottom: 12px !important;
+        width: auto !important;
+        margin: 0 !important;
+        z-index: 30 !important;
+        box-sizing: border-box !important;
+    }
+    #sidebar > .iceberg-liquid-glass-nav > .tabs-container.bottom-navigation {
+        position: relative !important;
+        inset: auto !important;
+        width: 100% !important;
+        margin: 0 !important;
+    }
+    #sidebar > .tabs-container.bottom-navigation {
+        position: absolute !important;
+        left: 12px !important;
+        right: 12px !important;
+        bottom: 12px !important;
+        width: auto !important;
+    }
+    #sidebar .tab-content { padding-bottom: 90px !important; }
+}
