@@ -10,7 +10,7 @@
     <link rel="manifest" href="manifest.json">
 
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="Айсберг">
     <meta name="theme-color" content="#0A0F1E">
     <meta name="mobile-web-app-capable" content="yes">
@@ -432,7 +432,6 @@
                         <p id="chatStatus" aria-hidden="true"></p>
                     </div>
                     <div class="header-buttons">
-                        <button id="chatSettingsBtn" class="btn-icon" type="button" style="display:none;" aria-label="Настройки группы или канала" title="Настройки">⚙️</button>
                         <button id="clearChatBtn" class="btn-icon warning" style="display:none;" aria-label="Очистить историю" title="Очистить историю">⌫</button>
                         <button id="deleteChatBtn" class="btn-icon danger" style="display:none;" aria-label="Удалить чат" title="Удалить чат">×</button>
                     </div>
@@ -461,8 +460,6 @@
         </div>
     </div>
 
-    <!-- iOS PWA scroll runway: allows WebKit to recalculate the standalone viewport on scroll. -->
-    <div id="iosScrollRunway" aria-hidden="true"></div>
 
     <!-- ПЛЮС-МЕНЮ -->
     <div id="plusMenu" class="plus-menu" role="menu" aria-label="Создать или найти">
