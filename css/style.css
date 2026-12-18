@@ -5840,3 +5840,165 @@ body {
     bottom: 0;
     padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
 }
+
+
+/* ==========================================================
+   FINAL iPHONE EDGE-TO-EDGE + COMPACT SIDEBAR
+   Top safe area is reserved for the iOS status bar only.
+   The app and navigation extend to the physical bottom edge.
+   ========================================================== */
+@media (max-width: 760px) {
+    html,
+    body {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        height: 100dvh !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        overscroll-behavior: none;
+    }
+
+    .app-container,
+    #messengerApp.messenger-container {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        height: 100dvh !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    #sidebar.sidebar {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        box-sizing: border-box !important;
+        padding-top: env(safe-area-inset-top, 0px) !important;
+        padding-bottom: 0 !important;
+        overflow: hidden !important;
+    }
+
+    #sidebar .iceberg-brand {
+        height: 48px !important;
+        min-height: 48px !important;
+        flex: 0 0 48px !important;
+        padding: 0 12px !important;
+        font-size: 17px !important;
+        letter-spacing: .13em !important;
+    }
+
+    #sidebar .brand-profile-btn {
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+        flex: 0 0 34px !important;
+    }
+
+    #sidebar .stories-bar {
+        height: 52px !important;
+        min-height: 52px !important;
+        max-height: 52px !important;
+        flex: 0 0 52px !important;
+        align-items: center !important;
+        padding: 3px 10px !important;
+        gap: 6px !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+    }
+
+    #sidebar .story-add-item {
+        gap: 1px !important;
+        font-size: 9px !important;
+        line-height: 1 !important;
+    }
+
+    #sidebar .story-add-circle,
+    #sidebar .story-ring {
+        width: 32px !important;
+        height: 32px !important;
+        min-width: 32px !important;
+        font-size: 19px !important;
+    }
+
+    #sidebar .search-area {
+        flex: 0 0 auto !important;
+        padding: 6px 10px !important;
+    }
+
+    #sidebar .search-input {
+        min-height: 36px !important;
+        height: 36px !important;
+        padding: 6px 12px !important;
+        font-size: 13px !important;
+    }
+
+    #sidebar .tabs-container.bottom-navigation {
+        position: absolute !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        width: 100% !important;
+        height: 78px !important;
+        min-height: 78px !important;
+        max-height: 78px !important;
+        box-sizing: border-box !important;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        align-items: center !important;
+        gap: 2px !important;
+        padding: 4px 6px 5px !important;
+        margin: 0 !important;
+        border-radius: 19px 19px 0 0 !important;
+        border-bottom: 0 !important;
+        overflow: hidden !important;
+    }
+
+    #sidebar .bottom-navigation .tab {
+        height: 66px !important;
+        min-height: 66px !important;
+        max-height: 66px !important;
+        padding: 3px 1px !important;
+        gap: 2px !important;
+        justify-content: center !important;
+        font-size: 9px !important;
+        line-height: 1.05 !important;
+    }
+
+    #sidebar .bottom-navigation .tab .nav-icon {
+        font-size: 19px !important;
+        line-height: 1 !important;
+    }
+
+    #sidebar .bottom-navigation .nav-find-contact .nav-plus {
+        width: 28px !important;
+        height: 28px !important;
+        font-size: 22px !important;
+    }
+
+    #sidebar .tab-content {
+        min-height: 0 !important;
+        padding-bottom: 84px !important;
+    }
+
+    #sidebar,
+    #sidebar .tab-content,
+    #sidebar .tabs-container,
+    #sidebar .bottom-navigation {
+        scroll-padding-bottom: 0 !important;
+    }
+
+    #sidebar .tabs-container.bottom-navigation {
+        padding-bottom: 5px !important;
+    }
+}
