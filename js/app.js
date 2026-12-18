@@ -547,6 +547,17 @@ function bindUIEvents() {
         flushPendingChatSyncs().catch(error =>
             console.warn('[Offline sync] Не удалось продолжить очередь чатов:', error?.code || error)
         );
+
+        // A device that first signed in while offline must publish its public SEDA
+        // key as soon as it regains connectivity. Keep the private key local.
+        if (authState.user?.uid) {
+            registerOfflineDevice(authState.user.uid)
+                .then(() => prefetchOfflineDeviceKeys([authState.user.uid]))
+                .catch(error => {
+                    console.error('[SEDA device registration] Повторная регистрация не удалась:', error?.code || error);
+                    window.__icebergAddDiagnostic?.('SEDA', 'Не удалось зарегистрировать ключ устройства: ' + (error?.code || error?.message || 'ошибка'));
+                });
+        }
     });
     document.getElementById('loginPassword')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') handleLoginClick();
