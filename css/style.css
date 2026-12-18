@@ -5893,3 +5893,39 @@ body.theme-dark, body.theme-light {
 }
 #chatScreen .message-bubble.message-sent { border-color: rgba(210, 235, 255, .42); }
 #chatScreen .message-bubble.message-received { border-color: rgba(125, 180, 220, .42); }
+
+
+/* Desktop readability pass: modestly enlarge controls and text without changing mobile layout. */
+@media (min-width: 761px) and (orientation: landscape) {
+  #sidebar .iceberg-brand { height:62px; min-height:62px; font-size:20px; padding-left:16px; padding-right:16px; }
+  #sidebar .brand-profile-btn { width:40px; height:40px; }
+  #sidebar .stories-bar { min-height:74px; padding:8px 12px; gap:9px; }
+  #sidebar .story-ring, #sidebar .story-add-circle { width:44px; height:44px; }
+  #sidebar .story-inner { font-size:18px; }
+  #sidebar .story-name, #sidebar .story-add-item { font-size:11px; }
+  #sidebar .search-area { padding:9px 12px; gap:8px; }
+  #sidebar .search-input { min-height:40px; padding:9px 14px; font-size:14px; }
+  #sidebar .chat-item, #sidebar .contact-item, #sidebar .group-item, #sidebar .channel-item { gap:12px; padding:11px 13px; margin:3px 0; }
+  #sidebar .avatar-small { width:44px; height:44px; font-size:18px; }
+  #sidebar .item-name { font-size:14px; }
+  #sidebar .item-subtitle { font-size:12px; }
+  #sidebar .chat-item-time { font-size:11px; }
+  #sidebar .bottom-navigation { padding:7px; gap:4px; }
+  #sidebar .bottom-navigation .tab { min-height:50px; font-size:12px; gap:3px; }
+  #sidebar .bottom-navigation .tab .nav-icon { font-size:20px; }
+  #sidebar .bottom-navigation .nav-find-contact .nav-plus { width:31px; height:31px; font-size:24px; }
+  #chatScreen .chat-header { padding:11px 16px; gap:11px; }
+  #chatScreen .chat-avatar { width:44px; height:44px; font-size:20px; }
+  #chatScreen .chat-info h3 { font-size:16px; }
+  #chatScreen .header-buttons .btn-icon { min-width:40px; min-height:40px; font-size:12px; }
+  #chatScreen .messages-area { padding:16px clamp(16px,1.8vw,28px); gap:8px; }
+  #chatScreen .message-bubble { font-size:15px; padding:10px 13px; }
+  #chatScreen .chat-input-area { padding:9px 13px; gap:7px; }
+  #chatScreen .chat-icon-btn { width:40px; height:40px; font-size:1.1rem; }
+  #chatScreen .chat-input { min-height:40px; max-height:84px; padding:9px 14px; font-size:15px; }
+  #chatScreen .chat-send { width:38px; height:38px; }
+  #chatScreen .chat-msg-video { max-width:min(100%,560px); max-height:520px; }
+  #chatScreen .chat-msg-photo { max-width:min(100%,560px); max-height:480px; }
+  #chatScreen .chat-msg-audio { width:280px; }
+}
+@media (min-width: 1400px) and (orientation: landscape) { #chatScreen .chat-msg-video { max-height:560px; } }
