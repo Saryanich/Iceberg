@@ -5812,415 +5812,84 @@ body{transition:background-color .55s ease,color .45s ease,background .65s ease}
 
 
 
-/* iOS viewport correction: keep the app edge-to-edge and apply the bottom
-   safe area only inside the navigation bar, not to the page and sidebar. */
-html,
-body {
-    width: 100%;
-    height: 100%;
-    height: 100dvh;
-    min-height: 0;
-    padding: 0 !important;
-    margin: 0;
-    overflow: hidden;
+
+/* ICEBERG APP SHELL — one viewport model, no fake scroll runway. */
+html {
+    width: 100%; height: 100%; min-height: 100%;
+    margin: 0; overflow: hidden;
+    background: var(--bg-primary, #0A0F1E);
 }
-
-.app-container,
-.messenger-container,
-.chat-screen {
-    height: 100%;
-    min-height: 0;
+body.theme-dark, body.theme-light {
+    width: 100%; height: 100%; min-height: 100%;
+    margin: 0; padding: 0; display: block;
+    overflow: hidden; position: relative;
+    background: var(--bg-primary); color: var(--text-primary);
 }
-
-.sidebar {
-    padding-bottom: 0;
+.app-container {
+    display: flex; flex-direction: column; position: relative;
+    width: 100%; height: 100%; min-height: 0; max-height: none;
+    flex: 1 1 auto; overflow: hidden; margin: 0;
 }
-
-.tabs-container.bottom-navigation {
-    bottom: 0;
-    padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+#messengerApp.messenger-container {
+    display: flex; position: relative;
+    width: 100%; height: 100%; min-height: 0; max-height: none;
+    flex: 1 1 auto; overflow: hidden; margin: 0;
 }
-
-
-/* ==========================================================
-   FINAL iPHONE EDGE-TO-EDGE + COMPACT SIDEBAR
-   Top safe area is reserved for the iOS status bar only.
-   The app and navigation extend to the physical bottom edge.
-   ========================================================== */
+#sidebar.sidebar, #chatScreen.chat-screen { min-height: 0; max-height: none; }
+#sidebar.sidebar { padding-top: 0; padding-bottom: 0; }
+#sidebar .tabs-container.bottom-navigation {
+    bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px);
+}
 @media (max-width: 760px) {
-    html,
-    body {
-        position: fixed !important;
-        inset: 0 !important;
-        width: 100% !important;
-        height: 100% !important;
-        height: 100dvh !important;
-        min-height: 0 !important;
-        max-height: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        overflow: hidden !important;
-        overscroll-behavior: none;
+    html, body, .app-container, #messengerApp.messenger-container {
+        height: 100%; min-height: 100%; max-height: none;
     }
-
-    .app-container,
-    #messengerApp.messenger-container {
-        position: fixed !important;
-        inset: 0 !important;
-        width: 100% !important;
-        height: 100% !important;
-        height: 100dvh !important;
-        min-height: 0 !important;
-        max-height: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        overflow: hidden !important;
+    #sidebar.sidebar { height: 100%; min-height: 0; max-height: none; }
+    #sidebar .tabs-container.bottom-navigation {
+        padding-bottom: max(5px, env(safe-area-inset-bottom, 0px));
     }
-
-    #sidebar.sidebar {
-        position: absolute !important;
-        inset: 0 !important;
-        width: 100% !important;
-        height: 100% !important;
-        min-height: 0 !important;
-        max-height: none !important;
-        box-sizing: border-box !important;
-        padding-top: env(safe-area-inset-top, 0px) !important;
-        padding-bottom: 0 !important;
-        overflow: hidden !important;
-    }
-
     #sidebar .iceberg-brand {
-        height: 48px !important;
-        min-height: 48px !important;
-        flex: 0 0 48px !important;
-        padding: 0 12px !important;
-        font-size: 17px !important;
-        letter-spacing: .13em !important;
+        height: 48px; min-height: 48px; flex: 0 0 48px; padding: 0 12px;
     }
-
     #sidebar .brand-profile-btn {
-        width: 34px !important;
-        height: 34px !important;
-        min-width: 34px !important;
-        flex: 0 0 34px !important;
+        width: 34px; height: 34px; min-width: 34px; flex: 0 0 34px;
     }
-
     #sidebar .stories-bar {
-        height: 52px !important;
-        min-height: 52px !important;
-        max-height: 52px !important;
-        flex: 0 0 52px !important;
-        align-items: center !important;
-        padding: 3px 10px !important;
-        gap: 6px !important;
-        overflow-x: auto !important;
-        overflow-y: hidden !important;
+        height: 52px; min-height: 52px; max-height: 52px; flex: 0 0 52px;
+        padding: 3px 10px; align-items: center; overflow-x: auto; overflow-y: hidden;
     }
-
     #sidebar .story-add-item {
-        gap: 1px !important;
-        font-size: 9px !important;
-        line-height: 1 !important;
+        flex: 0 0 auto; align-items: center; gap: 1px; font-size: 9px; line-height: 1;
     }
-
-    #sidebar .story-add-circle,
-    #sidebar .story-ring {
-        width: 32px !important;
-        height: 32px !important;
-        min-width: 32px !important;
-        font-size: 19px !important;
-    }
-
-    #sidebar .search-area {
-        flex: 0 0 auto !important;
-        padding: 6px 10px !important;
-    }
-
-    #sidebar .search-input {
-        min-height: 36px !important;
-        height: 36px !important;
-        padding: 6px 12px !important;
-        font-size: 13px !important;
-    }
-
-    #sidebar .tabs-container.bottom-navigation {
-        position: absolute !important;
-        left: 0 !important;
-        right: 0 !important;
-        bottom: 0 !important;
-        width: 100% !important;
-        height: 78px !important;
-        min-height: 78px !important;
-        max-height: 78px !important;
-        box-sizing: border-box !important;
-        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-        align-items: center !important;
-        gap: 2px !important;
-        padding: 4px 6px 5px !important;
-        margin: 0 !important;
-        border-radius: 19px 19px 0 0 !important;
-        border-bottom: 0 !important;
-        overflow: hidden !important;
-    }
-
-    #sidebar .bottom-navigation .tab {
-        height: 66px !important;
-        min-height: 66px !important;
-        max-height: 66px !important;
-        padding: 3px 1px !important;
-        gap: 2px !important;
-        justify-content: center !important;
-        font-size: 9px !important;
-        line-height: 1.05 !important;
-    }
-
-    #sidebar .bottom-navigation .tab .nav-icon {
-        font-size: 19px !important;
-        line-height: 1 !important;
-    }
-
-    #sidebar .bottom-navigation .nav-find-contact .nav-plus {
-        width: 28px !important;
-        height: 28px !important;
-        font-size: 22px !important;
-    }
-
-    #sidebar .tab-content {
-        min-height: 0 !important;
-        padding-bottom: 84px !important;
-    }
-
-    #sidebar,
-    #sidebar .tab-content,
-    #sidebar .tabs-container,
-    #sidebar .bottom-navigation {
-        scroll-padding-bottom: 0 !important;
-    }
-
-    #sidebar .tabs-container.bottom-navigation {
-        padding-bottom: 5px !important;
-    }
-}
-
-
-/* Final polish: transparent chat search, circular story control,
-   and iOS standalone viewport sizing without the bottom chin. */
-@media (max-width: 760px) {
-    #sidebar .search-area {
-        background: transparent !important;
-        border-bottom-color: transparent !important;
-    }
-
-    #sidebar .search-input,
-    #sidebar .search-input:focus {
-        background: transparent !important;
-        box-shadow: none !important;
-        border: 0 !important;
-        outline: none !important;
-    }
-
-    #sidebar .story-add-item {
-        flex: 0 0 auto !important;
-        align-items: center !important;
-    }
-
     #sidebar .story-add-circle {
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        width: 32px !important;
-        min-width: 32px !important;
-        max-width: 32px !important;
-        height: 32px !important;
-        min-height: 32px !important;
-        max-height: 32px !important;
-        flex: 0 0 32px !important;
-        aspect-ratio: 1 / 1 !important;
-        box-sizing: border-box !important;
-        border-radius: 50% !important;
-        padding: 0 !important;
-        overflow: hidden !important;
+        display: inline-flex; width: 32px; min-width: 32px; max-width: 32px;
+        height: 32px; min-height: 32px; max-height: 32px; flex: 0 0 32px;
+        aspect-ratio: 1 / 1; box-sizing: border-box;
+        align-items: center; justify-content: center; border-radius: 50%;
+        padding: 0; overflow: hidden;
     }
-
     #sidebar .story-add-circle > span {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        width: 100% !important;
-        height: 100% !important;
-        line-height: 1 !important;
+        display: flex; width: 100%; height: 100%;
+        align-items: center; justify-content: center; line-height: 1;
     }
-}
-
-/* In iOS Home Screen mode WebKit can report 100dvh shorter than
-   the physical screen. Use 100vh for the standalone app only.
-   Keep the safe-area inside the dock so its background reaches the edge. */
-@media (max-width: 760px) and (display-mode: standalone),
-       (max-width: 760px) and (display-mode: fullscreen) {
-    html,
-    body {
-        height: 100vh !important;
-        min-height: 100vh !important;
-        max-height: 100vh !important;
+    #sidebar .search-area {
+        background: var(--bg-primary) !important; border: 0 !important;
+        box-shadow: none !important; padding: 6px 10px !important;
     }
-
-    .app-container,
-    #messengerApp.messenger-container {
-        height: 100vh !important;
-        min-height: 100vh !important;
-        max-height: 100vh !important;
+    #sidebar .search-input, #sidebar .search-input:focus {
+        background: var(--bg-surface) !important; border: 1px solid var(--border) !important;
+        border-radius: 22px !important; box-shadow: none !important;
     }
-
-    #sidebar.sidebar {
-        height: 100vh !important;
-        min-height: 100vh !important;
-        max-height: 100vh !important;
-        padding-bottom: 0 !important;
-    }
-
     #sidebar .tabs-container.bottom-navigation {
-        height: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
-        min-height: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
-        max-height: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
-        padding: 4px 6px env(safe-area-inset-bottom, 0px) !important;
-        bottom: 0 !important;
-        border-radius: 19px 19px 0 0 !important;
-    }
-
-    #sidebar .bottom-navigation .tab {
-        height: 66px !important;
-        min-height: 66px !important;
-        max-height: 66px !important;
+        height: 78px; min-height: 78px;
+        max-height: calc(78px + env(safe-area-inset-bottom, 0px));
+        box-sizing: border-box; padding: 4px 6px max(5px, env(safe-area-inset-bottom, 0px));
+        margin: 0; border-radius: 19px 19px 0 0;
     }
 }
-
-
-/* Search strip: remove the rectangular backing behind the search control. */
-#sidebar .search-area,
-#sidebar .search-area::before,
-#sidebar .search-area::after {
-    background: transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-    border: 0 !important;
-}
-#sidebar .search-area {
-    padding-top: 6px !important;
-    padding-bottom: 6px !important;
-}
-#sidebar .search-input,
-#sidebar .search-input:focus {
-    background: transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-}
-
-/* iOS Home Screen: size the actual root to the large viewport.
-   Keep safe-area padding only on the controls that need it. */
-@media (max-width: 768px) and (display-mode: standalone),
-       (max-width: 768px) and (display-mode: fullscreen) {
-    html,
-    body {
-        height: 100vh !important;
-        min-height: 100vh !important;
-        max-height: 100vh !important;
-    }
-    body {
-        position: fixed !important;
-        inset: 0 !important;
-    }
-    .app-container,
-    #messengerApp.messenger-container,
-    #sidebar.sidebar {
-        height: 100vh !important;
-        min-height: 100vh !important;
-        max-height: 100vh !important;
-    }
-}
-
-
-/* === Requested chat/search corrections + iOS scroll docking test === */
-
-/* Search bar wrapper matches the chat canvas; the pill itself is restored. */
-#sidebar .search-area {
-    background: var(--bg-primary, #0A0F1E) !important;
-    background-color: var(--bg-primary, #0A0F1E) !important;
-    border: 0 !important;
-    box-shadow: none !important;
-}
-#sidebar .search-area::before,
-#sidebar .search-area::after {
-    background: transparent !important;
-    box-shadow: none !important;
-}
-#sidebar .search-input,
-#sidebar .search-input:focus {
-    background: var(--bg-surface, #1A2A3A) !important;
-    background-color: var(--bg-surface, #1A2A3A) !important;
-    border: 1px solid var(--border, #2A3A4A) !important;
-    border-radius: 22px !important;
-    box-shadow: none !important;
-    color: var(--text-primary) !important;
-}
-
-/* Restore a clear visible frame around both incoming and outgoing messages. */
 #chatScreen .message-bubble {
-    border: 1px solid rgba(145, 190, 225, .32) !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255,255,255,.07) !important;
+    border: 1px solid rgba(145, 190, 225, .32);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255,255,255,.07);
 }
-#chatScreen .message-bubble.message-sent {
-    border-color: rgba(210, 235, 255, .42) !important;
-}
-#chatScreen .message-bubble.message-received {
-    border-color: rgba(125, 180, 220, .42) !important;
-}
-
-/* Direct chats must never expose group/channel settings. */
-#chatSettingsBtn[hidden] {
-    display: none !important;
-}
-
-/* iOS standalone viewport recalculation experiment:
-   give the document a real scroll range so WebKit can dock/recalculate
-   the home-screen viewport after the first downward swipe. */
-@media (max-width: 768px) and (display-mode: standalone),
-       (max-width: 768px) and (display-mode: fullscreen) {
-    html {
-        height: auto !important;
-        min-height: 100% !important;
-        overflow-x: hidden !important;
-        overflow-y: auto !important;
-        background: var(--bg-primary) !important;
-    }
-    body {
-        position: relative !important;
-        inset: auto !important;
-        height: auto !important;
-        min-height: 100vh !important;
-        max-height: none !important;
-        overflow-x: hidden !important;
-        overflow-y: auto !important;
-        display: block !important;
-        -webkit-overflow-scrolling: touch;
-        overscroll-behavior-y: contain;
-        background: var(--bg-primary) !important;
-    }
-    body::after {
-        content: "";
-        display: block;
-        width: 1px;
-        height: 180px;
-        pointer-events: none;
-        background: var(--bg-primary);
-    }
-    #messengerApp.messenger-container {
-        position: relative !important;
-        inset: auto !important;
-        width: 100% !important;
-        height: 100vh !important;
-        min-height: 100vh !important;
-        max-height: none !important;
-        overflow: hidden !important;
-    }
-}
+#chatScreen .message-bubble.message-sent { border-color: rgba(210, 235, 255, .42); }
+#chatScreen .message-bubble.message-received { border-color: rgba(125, 180, 220, .42); }
