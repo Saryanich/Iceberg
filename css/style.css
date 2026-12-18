@@ -6002,3 +6002,95 @@ body {
         padding-bottom: 5px !important;
     }
 }
+
+
+/* Final polish: transparent chat search, circular story control,
+   and iOS standalone viewport sizing without the bottom chin. */
+@media (max-width: 760px) {
+    #sidebar .search-area {
+        background: transparent !important;
+        border-bottom-color: transparent !important;
+    }
+
+    #sidebar .search-input,
+    #sidebar .search-input:focus {
+        background: transparent !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        outline: none !important;
+    }
+
+    #sidebar .story-add-item {
+        flex: 0 0 auto !important;
+        align-items: center !important;
+    }
+
+    #sidebar .story-add-circle {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 32px !important;
+        min-width: 32px !important;
+        max-width: 32px !important;
+        height: 32px !important;
+        min-height: 32px !important;
+        max-height: 32px !important;
+        flex: 0 0 32px !important;
+        aspect-ratio: 1 / 1 !important;
+        box-sizing: border-box !important;
+        border-radius: 50% !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+
+    #sidebar .story-add-circle > span {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 100% !important;
+        height: 100% !important;
+        line-height: 1 !important;
+    }
+}
+
+/* In iOS Home Screen mode WebKit can report 100dvh shorter than
+   the physical screen. Use 100vh for the standalone app only.
+   Keep the safe-area inside the dock so its background reaches the edge. */
+@media (max-width: 760px) and (display-mode: standalone),
+       (max-width: 760px) and (display-mode: fullscreen) {
+    html,
+    body {
+        height: 100vh !important;
+        min-height: 100vh !important;
+        max-height: 100vh !important;
+    }
+
+    .app-container,
+    #messengerApp.messenger-container {
+        height: 100vh !important;
+        min-height: 100vh !important;
+        max-height: 100vh !important;
+    }
+
+    #sidebar.sidebar {
+        height: 100vh !important;
+        min-height: 100vh !important;
+        max-height: 100vh !important;
+        padding-bottom: 0 !important;
+    }
+
+    #sidebar .tabs-container.bottom-navigation {
+        height: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+        min-height: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+        max-height: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+        padding: 4px 6px env(safe-area-inset-bottom, 0px) !important;
+        bottom: 0 !important;
+        border-radius: 19px 19px 0 0 !important;
+    }
+
+    #sidebar .bottom-navigation .tab {
+        height: 66px !important;
+        min-height: 66px !important;
+        max-height: 66px !important;
+    }
+}
