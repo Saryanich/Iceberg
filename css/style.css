@@ -6138,3 +6138,89 @@ body {
         max-height: 100vh !important;
     }
 }
+
+
+/* === Requested chat/search corrections + iOS scroll docking test === */
+
+/* Search bar wrapper matches the chat canvas; the pill itself is restored. */
+#sidebar .search-area {
+    background: var(--bg-primary, #0A0F1E) !important;
+    background-color: var(--bg-primary, #0A0F1E) !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+#sidebar .search-area::before,
+#sidebar .search-area::after {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+#sidebar .search-input,
+#sidebar .search-input:focus {
+    background: var(--bg-surface, #1A2A3A) !important;
+    background-color: var(--bg-surface, #1A2A3A) !important;
+    border: 1px solid var(--border, #2A3A4A) !important;
+    border-radius: 22px !important;
+    box-shadow: none !important;
+    color: var(--text-primary) !important;
+}
+
+/* Restore a clear visible frame around both incoming and outgoing messages. */
+#chatScreen .message-bubble {
+    border: 1px solid rgba(145, 190, 225, .32) !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .16), inset 0 1px 0 rgba(255,255,255,.07) !important;
+}
+#chatScreen .message-bubble.message-sent {
+    border-color: rgba(210, 235, 255, .42) !important;
+}
+#chatScreen .message-bubble.message-received {
+    border-color: rgba(125, 180, 220, .42) !important;
+}
+
+/* Direct chats must never expose group/channel settings. */
+#chatSettingsBtn[hidden] {
+    display: none !important;
+}
+
+/* iOS standalone viewport recalculation experiment:
+   give the document a real scroll range so WebKit can dock/recalculate
+   the home-screen viewport after the first downward swipe. */
+@media (max-width: 768px) and (display-mode: standalone),
+       (max-width: 768px) and (display-mode: fullscreen) {
+    html {
+        height: auto !important;
+        min-height: 100% !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        background: var(--bg-primary) !important;
+    }
+    body {
+        position: relative !important;
+        inset: auto !important;
+        height: auto !important;
+        min-height: 100vh !important;
+        max-height: none !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        display: block !important;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
+        background: var(--bg-primary) !important;
+    }
+    body::after {
+        content: "";
+        display: block;
+        width: 1px;
+        height: 180px;
+        pointer-events: none;
+        background: var(--bg-primary);
+    }
+    #messengerApp.messenger-container {
+        position: relative !important;
+        inset: auto !important;
+        width: 100% !important;
+        height: 100vh !important;
+        min-height: 100vh !important;
+        max-height: none !important;
+        overflow: hidden !important;
+    }
+}
