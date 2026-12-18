@@ -602,14 +602,21 @@
         try {
           const shell = new Container({ type: 'rounded', borderRadius: 28, tintOpacity: 0.2 });
           shell.element.classList.add('iceberg-liquid-glass-nav');
-          shell.element.style.width = 'min(620px, calc(100% - 24px))';
+          shell.element.style.width = 'auto';
           shell.element.style.minHeight = '66px';
-          shell.element.style.margin = '0 auto';
-          shell.element.style.position = 'relative';
-          shell.element.style.zIndex = '2';
+          shell.element.style.margin = '0';
+          // Keep the glass shell anchored to the bottom of the full-height sidebar.
+          // A normal-flow wrapper pushed the navigation directly under search.
+          shell.element.style.position = 'absolute';
+          shell.element.style.left = '12px';
+          shell.element.style.right = '12px';
+          shell.element.style.bottom = '12px';
+          shell.element.style.zIndex = '30';
+          shell.element.style.boxSizing = 'border-box';
           nav.parentNode.insertBefore(shell.element, nav);
           shell.element.appendChild(nav);
           nav.style.position = 'relative';
+          nav.style.width = '100%';
           nav.style.zIndex = '1';
           nav.style.background = 'transparent';
           window.__icebergLiquidGlassReady = true;
