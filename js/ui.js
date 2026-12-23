@@ -4509,9 +4509,12 @@ export function switchTab(tab) {
         // Reading offsetWidth commits the reset before the class is restored.
         void pane.offsetWidth;
         pane.classList.add('ice-tab-enter');
-        pane.addEventListener('animationend', () => {
+        const finishTabMotion = event => {
+            if (event.target !== pane) return;
             pane.classList.remove('ice-tab-enter');
-        }, { once: true });
+            pane.removeEventListener('animationend', finishTabMotion);
+        };
+        pane.addEventListener('animationend', finishTabMotion);
     }
 
     if (tab === 'chats') loadChats();
