@@ -4481,16 +4481,38 @@ export async function openChatWithContact(contact) {
     switchTab('chats');
 }
 export function switchTab(tab) {
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
-
     const tabs = document.querySelectorAll('.tab');
+    const panes = document.querySelectorAll('.tab-pane');
     const map = { chats: 0, channels: 1, contacts: 3 };
     const idx = map[tab];
-    if (idx !== undefined && tabs[idx]) tabs[idx].classList.add('active');
-
     const pane = document.getElementById(tab + 'Pane');
-    if (pane) pane.classList.add('active');
+
+    tabs.forEach(t => t.classList.remove('active'));
+    panes.forEach(p => {
+        p.classList.remove('active', 'ice-tab-enter');
+        p.setAttribute('aria-hidden', 'true');
+    });
+
+    if (idx !== undefined && tabs[idx]) {
+        tabs[idx].classList.add('active');
+        tabs[idx].setAttribute('aria-selected', 'true');
+    }
+    tabs.forEach((item, index) => {
+        if (index !== idx) item.setAttribute('aria-selected', 'false');
+    });
+
+    if (pane) {
+        pane.classList.add('active');
+        pane.setAttribute('aria-hidden', 'false');
+
+        // Restart the entrance motion on every real tab change.
+        // Reading offsetWidth commits the reset before the class is restored.
+        void pane.offsetWidth;
+        pane.classList.add('ice-tab-enter');
+        pane.addEventListener('animationend', () => {
+            pane.classList.remove('ice-tab-enter');
+        }, { once: true });
+    }
 
     if (tab === 'chats') loadChats();
     else if (tab === 'channels') loadChannels();
