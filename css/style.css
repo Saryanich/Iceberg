@@ -5959,3 +5959,168 @@ body.theme-dark, body.theme-light {
     }
     #sidebar .tab-content { padding-bottom: 90px !important; }
 }
+
+/* ================= ICEBERG MOTION POLISH =================
+   Subtle motion only: preserve the existing layout, visual language and flow.
+*/
+:root {
+    --ice-motion-ease: cubic-bezier(.22, 1, .36, 1);
+    --ice-motion-fast: 180ms;
+    --ice-motion-normal: 260ms;
+}
+
+/* Consistent, restrained interaction feedback. */
+.btn,
+button,
+a,
+[role="button"],
+.chat-item,
+.contact-item,
+.group-item,
+.channel-item,
+.settings-row,
+.theme-switcher-preview,
+.story-item,
+.profile-avatar,
+.close-modal {
+    -webkit-tap-highlight-color: transparent;
+}
+
+.btn,
+button,
+[role="button"] {
+    transition:
+        background-color var(--ice-motion-fast) ease,
+        color var(--ice-motion-fast) ease,
+        border-color var(--ice-motion-fast) ease,
+        box-shadow var(--ice-motion-normal) var(--ice-motion-ease),
+        filter var(--ice-motion-fast) ease,
+        transform var(--ice-motion-fast) var(--ice-motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .btn:hover:not(:disabled),
+    button:hover:not(:disabled) {
+        filter: brightness(1.035);
+    }
+    .chat-item:hover,
+    .contact-item:hover,
+    .group-item:hover,
+    .channel-item:hover {
+        transition-duration: 220ms;
+    }
+}
+
+.btn:active:not(:disabled),
+button:active:not(:disabled),
+[role="button"]:active {
+    transform: scale(.985);
+}
+
+button:disabled,
+.btn:disabled {
+    cursor: not-allowed;
+    filter: saturate(.72);
+    transition: opacity var(--ice-motion-normal) ease, filter var(--ice-motion-normal) ease;
+}
+
+/* Modal surfaces enter softly without changing their size or position. */
+.modal-overlay.active,
+.modal-overlay[style*="flex"] {
+    animation: icebergOverlayIn 220ms ease both;
+}
+
+.modal-overlay.active .modal-content,
+.modal-overlay.active .story-viewer-content,
+.modal-overlay[style*="flex"] .modal-content {
+    animation: icebergSurfaceIn 300ms var(--ice-motion-ease) both;
+    transform-origin: center;
+}
+
+@keyframes icebergOverlayIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes icebergSurfaceIn {
+    from { opacity: 0; transform: translateY(7px) scale(.992); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Tab changes feel connected, while the existing navigation stays untouched. */
+.tab-pane.active {
+    animation: icebergPaneIn 240ms var(--ice-motion-ease) both;
+}
+
+@keyframes icebergPaneIn {
+    from { opacity: .72; }
+    to { opacity: 1; }
+}
+
+/* Small, calm feedback for message and story interactions. */
+.chat-reaction,
+.chat-icon-btn,
+.msg-action-bar .bar-btn,
+.story-viewer-controls button,
+.story-viewer-social button {
+    transition:
+        transform 200ms var(--ice-motion-ease),
+        background-color 200ms ease,
+        color 200ms ease,
+        border-color 200ms ease,
+        box-shadow 220ms ease;
+}
+
+.chat-reaction:active,
+.chat-icon-btn:active,
+.msg-action-bar .bar-btn:active,
+.story-viewer-controls button:active,
+.story-viewer-social button:active {
+    transform: scale(.96);
+}
+
+/* Keyboard focus remains clear and visually consistent. */
+:where(button, a, input, textarea, select, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 78%, white 12%);
+    outline-offset: 3px;
+}
+
+/* Do not animate layout-heavy properties; keep motion smooth on mobile. */
+@media (prefers-reduced-motion: reduce) {
+    .modal-overlay.active,
+    .modal-overlay[style*="flex"],
+    .modal-overlay.active .modal-content,
+    .modal-overlay.active .story-viewer-content,
+    .modal-overlay[style*="flex"] .modal-content,
+    .tab-pane.active {
+        animation: none !important;
+    }
+
+    .btn,
+    button,
+    a,
+    [role="button"],
+    .chat-item,
+    .contact-item,
+    .group-item,
+    .channel-item,
+    .settings-row,
+    .theme-switcher-preview,
+    .story-item,
+    .profile-avatar,
+    .close-modal,
+    .chat-reaction,
+    .chat-icon-btn,
+    .msg-action-bar .bar-btn {
+        transition-duration: .01ms !important;
+    }
+
+    .btn:active:not(:disabled),
+    button:active:not(:disabled),
+    [role="button"]:active,
+    .chat-reaction:active,
+    .chat-icon-btn:active,
+    .msg-action-bar .bar-btn:active {
+        transform: none !important;
+    }
+}
