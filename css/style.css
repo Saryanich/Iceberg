@@ -6027,13 +6027,13 @@ button:disabled,
 /* Modal surfaces enter softly without changing their size or position. */
 .modal-overlay.active,
 .modal-overlay[style*="flex"] {
-    animation: icebergOverlayIn 220ms ease both;
+    animation: icebergOverlayIn 320ms ease both;
 }
 
 .modal-overlay.active .modal-content,
 .modal-overlay.active .story-viewer-content,
 .modal-overlay[style*="flex"] .modal-content {
-    animation: icebergSurfaceIn 300ms var(--ice-motion-ease) both;
+    animation: icebergSurfaceIn 420ms var(--ice-motion-ease) both;
     transform-origin: center;
 }
 
@@ -6047,14 +6047,25 @@ button:disabled,
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Tab changes feel connected, while the existing navigation stays untouched. */
-.tab-pane.active {
-    animation: icebergPaneIn 240ms var(--ice-motion-ease) both;
+/* Tab changes: a visible but calm entrance, replayed by switchTab(). */
+.tab-pane.active.ice-tab-enter {
+    animation: icebergPaneIn 460ms cubic-bezier(.22, 1, .36, 1) both;
+    transform-origin: center top;
+    will-change: opacity, transform;
 }
 
 @keyframes icebergPaneIn {
-    from { opacity: .72; }
-    to { opacity: 1; }
+    0% {
+        opacity: 0;
+        transform: translate3d(0, 14px, 0) scale(.995);
+    }
+    68% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
 }
 
 /* Small, calm feedback for message and story interactions. */
@@ -6092,7 +6103,7 @@ button:disabled,
     .modal-overlay.active .modal-content,
     .modal-overlay.active .story-viewer-content,
     .modal-overlay[style*="flex"] .modal-content,
-    .tab-pane.active {
+     .tab-pane.active.ice-tab-enter {
         animation: none !important;
     }
 
