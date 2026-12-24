@@ -6377,3 +6377,53 @@ button:disabled,
         animation-duration: .01ms !important;
     }
 }
+
+
+/* Cohesive motion timing for the remaining navigation and glass surfaces. */
+.tab-pane.active.ice-tab-enter {
+    animation: icebergPaneSoftIn 620ms cubic-bezier(.22, 1, .36, 1) both !important;
+    transform-origin: center center;
+    backface-visibility: hidden;
+}
+.tab-pane.active.ice-tab-exit {
+    animation: icebergPaneSoftOut 500ms cubic-bezier(.4, 0, .2, 1) both !important;
+}
+@keyframes icebergPaneSoftIn {
+    0% { opacity: 0; transform: translate3d(0, 15px, 0) scale(.988); filter: blur(3px); }
+    72% { opacity: 1; filter: blur(0); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+@keyframes icebergPaneSoftOut {
+    0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+    100% { opacity: 0; transform: translate3d(0, -7px, 0) scale(.992); filter: blur(2px); }
+}
+.modal-overlay.active,
+.modal-overlay[style*="flex"] { animation-duration: 480ms !important; }
+.modal-overlay.active .modal-content,
+.modal-overlay.active .story-viewer-content,
+.modal-overlay[style*="flex"] .modal-content {
+    animation-duration: 560ms !important;
+    animation-timing-function: cubic-bezier(.22, 1, .36, 1) !important;
+}
+.msg-action-bar {
+    animation: icebergActionBarIn 380ms cubic-bezier(.22, 1, .36, 1) both !important;
+    transform-origin: center bottom;
+}
+@keyframes icebergActionBarIn {
+    0% { opacity: 0; transform: translate3d(0, 10px, 0) scale(.94); filter: blur(3px); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+.msg-action-bar .reaction-btn,
+.msg-action-bar .bar-btn {
+    transition: transform 320ms cubic-bezier(.22, 1, .36, 1),
+                background-color 320ms ease, color 320ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    .tab-pane.active.ice-tab-enter,
+    .tab-pane.active.ice-tab-exit,
+    .modal-overlay.active,
+    .modal-overlay.active .modal-content,
+    .msg-action-bar {
+        animation-duration: .01ms !important;
+    }
+}
