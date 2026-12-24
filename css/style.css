@@ -6271,3 +6271,57 @@ button:disabled,
     }
     .ice-incoming-island { transition-duration: .01ms !important; }
 }
+
+
+/* Iceberg glass message action panel: horizontal reaction rail + gentle dismissal. */
+.msg-action-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 10px;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--bg-card) 84%, transparent);
+    border-color: color-mix(in srgb, var(--border) 72%, white 18%);
+    box-shadow: 0 18px 48px rgba(0,0,0,.32), 0 1px 0 rgba(255,255,255,.12) inset;
+    -webkit-backdrop-filter: blur(28px) saturate(165%);
+    backdrop-filter: blur(28px) saturate(165%);
+    animation: icebergActionEnter 360ms cubic-bezier(.16, 1, .3, 1) both;
+    transform-origin: center;
+}
+.msg-action-bar.is-closing {
+    pointer-events: none;
+    animation: icebergActionExit 210ms cubic-bezier(.4, 0, 1, 1) both;
+}
+@keyframes icebergActionEnter {
+    from { opacity: 0; transform: translateY(10px) scale(.94); filter: blur(3px); }
+    to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes icebergActionExit {
+    from { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    to { opacity: 0; transform: translateY(5px) scale(.97); filter: blur(2px); }
+}
+.msg-action-bar .reaction-strip {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    max-width: min(320px, calc(100vw - 52px));
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 1px 0 5px;
+}
+.msg-action-bar .reaction-strip::-webkit-scrollbar { display: none; }
+.msg-action-bar .reaction-btn { flex: 0 0 36px; width: 36px; height: 36px; }
+.msg-action-bar .bar-sep { width: 100%; height: 1px; margin: 0; }
+.msg-action-bar .bar-btn {
+    width: 100%;
+    justify-content: flex-start;
+    min-height: 38px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    font-size: 13px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .msg-action-bar, .msg-action-bar.is-closing { animation-duration: 1ms !important; }
+}
