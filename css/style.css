@@ -6579,3 +6579,45 @@ button:disabled,
 .settings-title { display: flex; align-items: center; gap: 9px; }
 .settings-icon { display: inline-grid; place-items: center; flex: 0 0 20px; width: 20px; height: 20px; line-height: 0; }
 .settings-icon .ig-icon { display: block; width: 19px; height: 19px; min-width: 0; min-height: 0; }
+
+
+/* Temporary New Year decoration — user-controlled, responsive and non-interactive. */
+.new-year-snow {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .25s ease, visibility .25s ease;
+}
+body.new-year-active .new-year-snow { opacity: 1; visibility: visible; }
+.new-year-desktop-decor { display: none; position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+body.new-year-active .new-year-desktop-decor { display: block; }
+.new-year-garland { position: absolute; top: 0; left: 0; width: 100%; height: 76px; overflow: visible; filter: drop-shadow(0 2px 5px rgba(0,0,0,.24)); }
+.new-year-lights circle { filter: drop-shadow(0 0 5px currentColor); animation: newYearTwinkle 2.4s ease-in-out infinite alternate; }
+.new-year-lights circle:nth-child(2n) { animation-delay: .6s; }
+.new-year-lights circle:nth-child(3n) { animation-delay: 1.1s; }
+.new-year-tree { position: absolute; right: 18px; bottom: 84px; width: 82px; height: 112px; opacity: .38; filter: drop-shadow(0 5px 12px rgba(0,0,0,.22)); }
+.tree-layer { position: absolute; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: solid transparent; border-right: solid transparent; border-bottom: solid #278b62; }
+.tree-layer-one { top: 18px; border-left-width: 19px; border-right-width: 19px; border-bottom-width: 34px; }
+.tree-layer-two { top: 36px; border-left-width: 28px; border-right-width: 28px; border-bottom-width: 39px; }
+.tree-layer-three { top: 57px; border-left-width: 37px; border-right-width: 37px; border-bottom-width: 43px; }
+.tree-trunk { position: absolute; left: 36px; bottom: 0; width: 10px; height: 17px; border-radius: 2px; background: #8b5a36; }
+.tree-star { position: absolute; top: 0; left: 34px; z-index: 2; color: #f6d76b; font-size: 17px; text-shadow: 0 0 9px #f6d76b; }
+.tree-bauble { position: absolute; z-index: 2; width: 6px; height: 6px; border-radius: 50%; background: #f3cf69; box-shadow: 0 0 7px currentColor; }
+.bauble-one { top: 40px; left: 29px; background: #ff6573; }.bauble-two { top: 59px; left: 54px; background: #78baff; }.bauble-three { top: 73px; left: 24px; background: #f6d76b; }.bauble-four { top: 84px; left: 48px; background: #ff6573; }
+@keyframes newYearTwinkle { from { opacity: .55; } to { opacity: 1; } }
+@media (min-width: 769px) {
+    body.new-year-active .new-year-desktop-decor { display: block; }
+    .new-year-garland { height: 82px; }
+}
+@media (max-width: 768px) {
+    .new-year-desktop-decor { display: none !important; }
+    .new-year-snow { z-index: 9000; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .new-year-snow, .new-year-lights circle { transition: none !important; animation: none !important; }
+}
