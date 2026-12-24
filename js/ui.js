@@ -4640,6 +4640,7 @@ export async function openChatWithContact(contact) {
     switchTab('chats');
 }
 let tabTransitionSequence = 0;
+const tabMotionHandlers = new WeakMap();
 
 export function switchTab(tab) {
     const tabs = document.querySelectorAll('.bottom-navigation .tab');
@@ -4650,7 +4651,16 @@ export function switchTab(tab) {
     if (!pane) return;
 
     const sequence = ++tabTransitionSequence;
-    const outgoing = document.querySelector('.tab-pane.active');
+    const outgoing = document.querySelector('.tab-pane.active:not(.ice-tab-exit)') ||
+        document.querySelector('.tab-pane.active');
+    panes.forEach(item => {
+        const previousHandler = tabMotionHandlers.get(item);
+        if (previousHandler) {
+            item.removeEventListener('animationend', previousHandler);
+            tabMotionHandlers.delete(item);
+        }
+    });
+
     tabs.forEach((item, index) => {
         item.classList.toggle('active', index === idx);
         item.setAttribute('aria-selected', String(index === idx));
@@ -4672,13 +4682,12 @@ export function switchTab(tab) {
             if (event.target !== outgoing) return;
             outgoing.classList.remove('active', 'ice-tab-exit');
             outgoing.removeEventListener('animationend', finishOutgoing);
+            tabMotionHandlers.delete(outgoing);
         };
+        tabMotionHandlers.set(outgoing, finishOutgoing);
         outgoing.addEventListener('animationend', finishOutgoing);
-        // Fallback for reduced-motion modes where animationend may not fire.
         setTimeout(() => {
-            if (sequence === tabTransitionSequence) {
-                outgoing.classList.remove('active', 'ice-tab-exit');
-            }
+            if (sequence === tabTransitionSequence) outgoing.classList.remove('active', 'ice-tab-exit');
         }, 470);
     }
 
@@ -4691,7 +4700,9 @@ export function switchTab(tab) {
         if (event.target !== pane) return;
         pane.classList.remove('ice-tab-enter');
         pane.removeEventListener('animationend', finishIncoming);
+        tabMotionHandlers.delete(pane);
     };
+    tabMotionHandlers.set(pane, finishIncoming);
     pane.addEventListener('animationend', finishIncoming);
     setTimeout(() => {
         if (sequence === tabTransitionSequence) pane.classList.remove('ice-tab-enter');
