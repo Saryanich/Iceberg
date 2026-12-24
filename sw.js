@@ -4,8 +4,8 @@
 // ⚠️ ОБЯЗАТЕЛЬНО в корне репозитория (не в js/)
 // ==================================================================
 
-const CACHE_NAME = 'iceberg-v2.0.108';
-const RUNTIME_CACHE = 'iceberg-runtime-v2.0.87';
+const CACHE_NAME = 'iceberg-v2.0.109';
+const RUNTIME_CACHE = 'iceberg-runtime-v2.0.88';
 
 // Файлы, которые кэшируем при установке (app shell)
 const PRECACHE_URLS = [
