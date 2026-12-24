@@ -3366,12 +3366,19 @@ export async function sendSticker(sticker) {
 
 async function dataUrlToBlob(data){return await(await fetch(data)).blob();}
 async function readFirestoreAttachmentBytes(chatId, messageId, attachment) {
+    // Reuse encrypted bytes from IndexedDB before requesting Firestore chunks.
+    const cached = await DB.getCachedAttachment(chatId, messageId).catch(() => null);
+    if (cached) return cached;
     const chunksRef = collection(db, 'messages', chatId, 'msgs', messageId, 'attachmentChunks');
     const snapshot = await getDocs(query(chunksRef, orderBy('index')));
-    return await assembleSedaAttachmentChunks(
+    const bytes = await assembleSedaAttachmentChunks(
         snapshot.docs.map(item => item.data()),
         attachment
     );
+    DB.setCachedAttachment(chatId, messageId, bytes).catch(error =>
+        console.debug('[SEDA Attachments Lite] Local encrypted media cache unavailable:', error?.message || error)
+    );
+    return bytes;
 }
 
 async function deleteFirestoreAttachmentChunks(chatId, messageId) {
@@ -4209,6 +4216,7 @@ export async function deleteMessage(id, scope = 'everyone') {
 
         if (scope === 'me') {
             await updateDoc(ref, { hiddenFor: arrayUnion(uid) });
+            await DB.clearCachedAttachment(chatId, id).catch(() => {});
             const area = document.getElementById('messagesArea');
             const node = area?.querySelector('[data-id="' + CSS.escape(id) + '"]');
             if (node) { revokeMessageObjectUrls(node); node.remove(); }
@@ -4229,6 +4237,7 @@ export async function deleteMessage(id, scope = 'everyone') {
             }
         }
         await deleteDoc(ref);
+        await DB.clearCachedAttachment(chatId, id).catch(() => {});
         const cached = await DB.getCachedMessages(chatId).catch(() => []);
         await DB.setCachedMessages(chatId, (Array.isArray(cached) ? cached : []).filter(item => item.id !== id)).catch(() => {});
         showToast('Сообщение полностью удалено у всех', 'success', 4500);
@@ -4547,6 +4556,7 @@ async function purgeThreadMessages(chatId) {
         await batch.commit();
         removed += snapshot.size;
     }
+    await DB.clearCachedAttachmentsForChat(chatId).catch(() => {});
     return removed;
 }
 
