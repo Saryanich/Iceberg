@@ -889,7 +889,7 @@ export async function loadChats(forceRefresh = false) {
     }
 
     chats = chats.filter(chat => chat && (chat.uid || chat.id) && !chat.isChannel);
-    chats.sort((a, b) => toMillis(b.lastMessageTime) - toMillis(a.lastMessageTime) ||
+    chats.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || toMillis(b.lastMessageTime) - toMillis(a.lastMessageTime) ||
         (a.nickname || a.globalId || '').localeCompare(b.nickname || b.globalId || '', 'ru'));
 
     if (authState.user?.uid !== uid) return;
@@ -931,84 +931,115 @@ export async function loadChats(forceRefresh = false) {
     }
 }
 
+async function persistChatList(chats) {
+    const uid = authState.user?.uid;
+    if (!uid) return false;
+    const normalized = ensureArray(chats);
+    authState.userData.chats = normalized;
+    await DB.Lists.setChats(uid, normalized).catch(() => {});
+    await updateDoc(doc(db, 'users', uid), { chats: normalized });
+    return true;
+}
+async function chatPasswordHash(value) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(value)));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+function closeChatContextMenu() { document.querySelector('.chat-context-menu')?.remove(); }
+function openChatContextMenu(chat, x, y) {
+    closeChatContextMenu();
+    const menu = document.createElement('div');
+    menu.className = 'chat-context-menu';
+    const actions = [
+        { label: chat.pinned ? 'Открепить' : 'Закрепить', icon: '📌', run: async () => {
+            const chats = ensureArray(authState.userData?.chats).map(item => item.uid === chat.uid ? { ...item, pinned: !item.pinned } : item);
+            await persistChatList(chats); await loadChats();
+        }},
+        { label: chat.lockHash ? 'Снять блокировку' : 'Заблокировать паролем', icon: '🔒', run: async () => {
+            let nextHash = null;
+            if (chat.lockHash) {
+                const password = prompt('Введите пароль для снятия блокировки:');
+                if (password === null) return;
+                if (await chatPasswordHash(password) !== chat.lockHash) { showToast('Неверный пароль', 'error'); return; }
+            } else {
+                const password = prompt('Придумайте пароль для блокировки этого чата:');
+                if (password === null) return;
+                if (password.length < 4) { showToast('Пароль должен содержать минимум 4 символа', 'error'); return; }
+                if (prompt('Повторите пароль:') !== password) { showToast('Пароли не совпадают', 'error'); return; }
+                nextHash = await chatPasswordHash(password);
+            }
+            const chats = ensureArray(authState.userData?.chats).map(item => item.uid === chat.uid ? { ...item, lockHash: chat.lockHash ? null : nextHash } : item);
+            await persistChatList(chats); await loadChats();
+        }},
+        { label: 'Очистить историю у всех', icon: '🧹', run: () => clearChatById(chat.uid) },
+        { label: 'Удалить чат у всех', icon: '🗑️', danger: true, run: () => deleteChatById(chat.uid) }
+    ];
+    for (const action of actions) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = action.danger ? 'chat-context-danger' : '';
+        button.textContent = action.icon + '  ' + action.label;
+        button.onclick = async event => { event.stopPropagation(); closeChatContextMenu(); await action.run(); };
+        menu.appendChild(button);
+    }
+    document.body.appendChild(menu);
+    const width = menu.offsetWidth, height = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(x, innerWidth - width - 8)) + 'px';
+    menu.style.top = Math.max(8, Math.min(y, innerHeight - height - 8)) + 'px';
+    const outside = event => {
+        if (!menu.contains(event.target)) {
+            closeChatContextMenu();
+            document.removeEventListener('pointerdown', outside, true);
+            document.removeEventListener('contextmenu', outside, true);
+        }
+    };
+    setTimeout(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('contextmenu', outside, true); }, 0);
+}
 function renderChatItem(chat, displayPreview = '') {
     const div = document.createElement('div');
-    div.className = `chat-item ${chat.unread ? 'unread' : ''}`;
-
-    const av = document.createElement('div');
-    av.className = 'avatar-small';
-    if (chat.avatar) {
-        const img = document.createElement('img');
-        img.src = chat.avatar;
-        av.appendChild(img);
-    } else {
-        av.textContent = (chat.nickname?.charAt(0) || '👤').toUpperCase();
-    }
-
-    const info = document.createElement('div');
-    info.className = 'info-small';
-
-    const nameRow = document.createElement('div');
-    nameRow.className = 'name-row';
-
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'item-name';
+    div.className = 'chat-item' + (chat.unread ? ' unread' : '') + (chat.pinned ? ' is-pinned' : '') + (chat.lockHash ? ' is-locked' : '');
+    const av = document.createElement('div'); av.className = 'avatar-small';
+    if (chat.avatar) { const img = document.createElement('img'); img.src = chat.avatar; av.appendChild(img); }
+    else av.textContent = (chat.nickname?.charAt(0) || '👤').toUpperCase();
+    const info = document.createElement('div'); info.className = 'info-small';
+    const nameRow = document.createElement('div'); nameRow.className = 'name-row';
+    const nameSpan = document.createElement('span'); nameSpan.className = 'item-name';
     nameSpan.textContent = chat.nickname || chat.globalId?.substring(0, 12) || 'Пользователь';
     nameRow.appendChild(nameSpan);
-
-    if (chat.mood) {
-        const mb = document.createElement('span');
-        mb.className = 'mood-badge';
-        mb.textContent = chat.mood;
-        nameRow.appendChild(mb);
+    if (chat.pinned || chat.lockHash) {
+        const state = document.createElement('span'); state.className = 'chat-state-icons';
+        state.textContent = (chat.pinned ? '📌 ' : '') + (chat.lockHash ? '🔒' : ''); nameRow.appendChild(state);
     }
-
-    const sub = document.createElement('div');
-    sub.className = 'item-subtitle';
-    const previewText = String(displayPreview || chat.lastMessage || '').trim();
-    sub.textContent = previewText ? previewText.substring(0, 64) : 'Нет сообщений';
-
-    const meta = document.createElement('div');
-    meta.className = 'chat-item-meta';
-    const time = document.createElement('span');
-    time.className = 'chat-item-time';
-    time.textContent = chat.lastMessageTime ? formatTime(
-        typeof chat.lastMessageTime?.toDate === 'function'
-            ? chat.lastMessageTime.toDate()
-            : chat.lastMessageTime
-    ) : '';
+    if (chat.mood) { const mood = document.createElement('span'); mood.className = 'mood-badge'; mood.textContent = chat.mood; nameRow.appendChild(mood); }
+    const sub = document.createElement('div'); sub.className = 'item-subtitle';
+    sub.textContent = chat.lockHash ? '🔒 Чат защищён паролем' : (String(displayPreview || chat.lastMessage || '').trim().substring(0, 64) || 'Нет сообщений');
+    const meta = document.createElement('div'); meta.className = 'chat-item-meta';
+    const time = document.createElement('span'); time.className = 'chat-item-time';
+    time.textContent = chat.lastMessageTime ? formatTime(typeof chat.lastMessageTime?.toDate === 'function' ? chat.lastMessageTime.toDate() : chat.lastMessageTime) : '';
     meta.appendChild(time);
     const unreadCount = Math.max(0, Number(chat.unreadCount || 0));
-    if (unreadCount > 0) {
-        const unread = document.createElement('span');
-        unread.className = 'chat-unread-count';
-        unread.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
-        unread.setAttribute('aria-label', `Непрочитанных сообщений: ${unreadCount}`);
-        meta.appendChild(unread);
-    }
-
-    info.appendChild(nameRow);
-    info.appendChild(sub);
-    info.appendChild(meta);
-
-    const actions = document.createElement('div');
-    actions.className = 'chat-actions';
-    const btnClear = document.createElement('button');
-    btnClear.className = 'action-btn warning';
-    btnClear.textContent = '🗑';
-    btnClear.onclick = (e) => { e.stopPropagation(); clearChatById(chat.uid); };
-    const btnDel = document.createElement('button');
-    btnDel.className = 'action-btn danger';
-    btnDel.textContent = '❌';
-    btnDel.onclick = (e) => { e.stopPropagation(); deleteChatById(chat.uid); };
-    actions.appendChild(btnClear);
-    actions.appendChild(btnDel);
-
-    div.appendChild(av);
-    div.appendChild(info);
-    div.appendChild(actions);
-
-    div.onclick = () => selectChat(chat);
+    if (unreadCount > 0) { const unread = document.createElement('span'); unread.className = 'chat-unread-count'; unread.textContent = unreadCount > 99 ? '99+' : String(unreadCount); meta.appendChild(unread); }
+    info.append(nameRow, sub, meta);
+    const menuButton = document.createElement('button'); menuButton.type = 'button'; menuButton.className = 'chat-menu-trigger';
+    menuButton.textContent = '⋯'; menuButton.setAttribute('aria-label', 'Меню чата');
+    menuButton.onclick = event => { event.stopPropagation(); const rect = menuButton.getBoundingClientRect(); openChatContextMenu(chat, rect.right, rect.bottom + 6); };
+    div.append(av, info, menuButton);
+    let pressTimer = null, startX = 0, startY = 0, longPressed = false;
+    div.addEventListener('pointerdown', event => {
+        if (event.target.closest('button')) return;
+        startX = event.clientX; startY = event.clientY; longPressed = false;
+        pressTimer = setTimeout(() => { longPressed = true; openChatContextMenu(chat, startX, startY); }, 520);
+    });
+    const cancelPress = () => { if (pressTimer) clearTimeout(pressTimer); pressTimer = null; };
+    div.addEventListener('pointermove', event => { if (Math.abs(event.clientX - startX) > 10 || Math.abs(event.clientY - startY) > 10) cancelPress(); });
+    div.addEventListener('pointerup', cancelPress); div.addEventListener('pointercancel', cancelPress);
+    div.addEventListener('contextmenu', event => { event.preventDefault(); openChatContextMenu(chat, event.clientX, event.clientY); });
+    div.onclick = async event => {
+        if (event.target.closest('button') || longPressed) { longPressed = false; return; }
+        if (chat.lockHash) {
+            const password = prompt('Этот чат заблокирован. Введите пароль:');
+            if (password === null || await chatPasswordHash(password) !== chat.lockHash) { if (password !== null) showToast('Неверный пароль', 'error'); return; }
+        }
+        selectChat(chat);
+    };
     return div;
 }
 
@@ -4258,6 +4289,13 @@ export function scrollToMessage(id) {
 const sedaInitiatorListeners = new Map();
 const sedaPeerListeners = new Map();
 const sedaKeyWaiters = new Map();
+function stopSedaWatchersForChat(chatId) {
+    for (const listeners of [sedaInitiatorListeners, sedaPeerListeners]) {
+        const unsubscribe = listeners.get(chatId);
+        if (unsubscribe) { try { unsubscribe(); } catch {} listeners.delete(chatId); }
+    }
+    resolveSedaKeyWaiters(chatId, null);
+}
 
 function resolveSedaKeyWaiters(chatId, key) {
     const waiters = sedaKeyWaiters.get(chatId);
@@ -4583,6 +4621,14 @@ export async function deleteChatById(peerUid) {
     const chatId = 'sedaultra_' + [currentUid, peerUid].sort().join('_');
     if (!confirm('Удалить чат у всех участников вместе со всей историей? Это действие нельзя отменить.')) return false;
     try {
+        // Remove the handshake before its parent thread so the peer listener
+        // receives a normal missing-document snapshot instead of permission-denied.
+        stopSedaWatchersForChat(chatId);
+        const handshakeRef = doc(db, 'seda_handshakes', chatId);
+        const handshakeSnap = await getDoc(handshakeRef);
+        if (handshakeSnap.exists()) await deleteDoc(handshakeRef);
+        await DB.deleteECDHKeys(chatId).catch(() => {});
+        await DB.deleteChatKey(chatId).catch(() => {});
         await purgeThreadMessages(chatId);
         const threadRef = doc(db, 'messages', chatId);
         await deleteDoc(threadRef);
