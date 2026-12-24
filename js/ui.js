@@ -931,6 +931,26 @@ export async function loadChats(forceRefresh = false) {
     }
 }
 
+const ICEBERG_ICON_PATHS = {"chat":"<path d=\"M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3.5 2v-5A7.5 7.5 0 1 1 20 11.5Z\"/><path d=\"M8 10h8M8 14h5\"/>","megaphone":"<path d=\"M3 11v2a2 2 0 0 0 2 2h2l9 4V5l-9 4H5a2 2 0 0 0-2 2Z\"/><path d=\"m7 15 2 5h3l-2-4M19 9l2-2M19 15l2 2\"/>","plus":"<path d=\"M12 5v14M5 12h14\"/>","users":"<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3.5 20v-1.5A5.5 5.5 0 0 1 9 13h0a5.5 5.5 0 0 1 5.5 5.5V20Z\"/><path d=\"M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 4.8V20\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"m19.4 15 .1.1 1.1 1.9-1.8 1.8-1.9-1.1a8 8 0 0 1-1.7.7l-.5 2.1h-2.6l-.5-2.1a8 8 0 0 1-1.7-.7l-1.9 1.1-1.8-1.8 1.1-1.9a8 8 0 0 1-.7-1.7L5 12.8v-2.6l2.1-.5a8 8 0 0 1 .7-1.7L6.7 6.1l1.8-1.8 1.9 1.1a8 8 0 0 1 1.7-.7l.5-2.1h2.6l.5 2.1a8 8 0 0 1 1.7.7l1.9-1.1 1.8 1.8-1.1 1.9a8 8 0 0 1 .7 1.7l2.1.5v2.6l-2.1.5a8 8 0 0 1-.8 1.7Z\"/>","smile":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8.5 14.5s1.2 2 3.5 2 3.5-2 3.5-2M9 9.5h.01M15 9.5h.01\"/>","paperclip":"<path d=\"m8 12.5 6.8-6.8a3.5 3.5 0 0 1 5 5L10 20.5a5 5 0 0 1-7.1-7.1L13 3.3\"/>","mic":"<rect x=\"9\" y=\"2.5\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7\"/>","send":"<path d=\"m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z\"/><path d=\"M9.7 13.3 21 3\"/>","search":"<circle cx=\"10.8\" cy=\"10.8\" r=\"6.8\"/><path d=\"m16 16 5 5\"/>","qr":"<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><path d=\"M14 14h3v3h-3zM20 14v2M17 20h4M20 18v3\"/>","pin":"<path d=\"m8 3 8 0-1 6 3 3v2H6v-2l3-3-1-6Z\"/><path d=\"M12 14v7\"/>","lock":"<rect x=\"4\" y=\"10\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M8 10V7a4 4 0 1 1 8 0v3M12 14v3\"/>","broom":"<path d=\"m14 3 7 7M12 5l7 7M3 21l9-9 3 3-9 9H3v-3Z\"/><path d=\"m10 14 3 3\"/>","trash":"<path d=\"M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3\"/>","more":"<circle cx=\"5\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/>","camera":"<path d=\"M3 8h4l2-3h6l2 3h4v12H3Z\"/><circle cx=\"12\" cy=\"14\" r=\"4\"/>","file":"<path d=\"M6 3h8l4 4v14H6Z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/>","back":"<path d=\"M19 12H5M12 19l-7-7 7-7\"/>","clear":"<path d=\"M4 7h16M7 7l1 14h8l1-14M9 7V4h6v3\"/><path d=\"m10 11 4 4m0-4-4 4\"/>","close":"<path d=\"m6 6 12 12M18 6 6 18\"/>"};
+function icebergIcon(name, size = 22, className = 'ig-icon') {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('class', className);
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.8');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const template = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    template.innerHTML = ICEBERG_ICON_PATHS[name] || ICEBERG_ICON_PATHS.chat;
+    while (template.firstChild) svg.appendChild(template.firstChild);
+    return svg;
+}
+
 async function persistChatList(chats) {
     const uid = authState.user?.uid;
     if (!uid) return false;
@@ -960,11 +980,11 @@ function openChatContextMenu(chat, x, y) {
     const menu = document.createElement('div');
     menu.className = 'chat-context-menu';
     const actions = [
-        { label: chat.pinned ? 'Открепить' : 'Закрепить', icon: '📌', run: async () => {
+        { label: chat.pinned ? 'Открепить' : 'Закрепить', icon: 'pin', run: async () => {
             const chats = ensureArray(authState.userData?.chats).map(item => item.uid === chat.uid ? { ...item, pinned: !item.pinned } : item);
             await persistChatList(chats); await loadChats();
         }},
-        { label: chat.lockHash ? 'Снять блокировку' : 'Заблокировать паролем', icon: '🔒', run: async () => {
+        { label: chat.lockHash ? 'Снять блокировку' : 'Заблокировать паролем', icon: 'lock', run: async () => {
             let nextHash = null;
             if (chat.lockHash) {
                 const password = prompt('Введите пароль для снятия блокировки:');
@@ -980,13 +1000,13 @@ function openChatContextMenu(chat, x, y) {
             const chats = ensureArray(authState.userData?.chats).map(item => item.uid === chat.uid ? { ...item, lockHash: chat.lockHash ? null : nextHash } : item);
             await persistChatList(chats); await loadChats();
         }},
-        { label: 'Очистить историю у всех', icon: '🧹', run: () => clearChatById(chat.uid) },
-        { label: 'Удалить чат у всех', icon: '🗑️', danger: true, run: () => deleteChatById(chat.uid) }
+        { label: 'Очистить историю у всех', icon: 'broom', run: () => clearChatById(chat.uid) },
+        { label: 'Удалить чат у всех', icon: 'trash', danger: true, run: () => deleteChatById(chat.uid) }
     ];
     for (const action of actions) {
         const button = document.createElement('button');
         button.type = 'button'; button.className = action.danger ? 'chat-context-danger' : '';
-        button.textContent = action.icon + '  ' + action.label;
+        button.append(icebergIcon(action.icon, 18), document.createTextNode(action.label));
         button.onclick = async event => { event.stopPropagation(); closeChatContextMenu(); await action.run(); };
         menu.appendChild(button);
     }
@@ -1016,11 +1036,13 @@ function renderChatItem(chat, displayPreview = '') {
     nameRow.appendChild(nameSpan);
     if (chat.pinned || chat.lockHash) {
         const state = document.createElement('span'); state.className = 'chat-state-icons';
-        state.textContent = (chat.pinned ? '📌 ' : '') + (chat.lockHash ? '🔒' : ''); nameRow.appendChild(state);
+        if (chat.pinned) state.appendChild(icebergIcon('pin', 13));
+        if (chat.lockHash) state.appendChild(icebergIcon('lock', 13));
+        nameRow.appendChild(state);
     }
     if (chat.mood) { const mood = document.createElement('span'); mood.className = 'mood-badge'; mood.textContent = chat.mood; nameRow.appendChild(mood); }
     const sub = document.createElement('div'); sub.className = 'item-subtitle';
-    sub.textContent = chat.lockHash ? '🔒 Чат защищён паролем' : (String(displayPreview || chat.lastMessage || '').trim().substring(0, 64) || 'Нет сообщений');
+    sub.textContent = chat.lockHash ? 'Чат защищён паролем' : (String(displayPreview || chat.lastMessage || '').trim().substring(0, 64) || 'Нет сообщений');
     const meta = document.createElement('div'); meta.className = 'chat-item-meta';
     const time = document.createElement('span'); time.className = 'chat-item-time';
     time.textContent = chat.lastMessageTime ? formatTime(typeof chat.lastMessageTime?.toDate === 'function' ? chat.lastMessageTime.toDate() : chat.lastMessageTime) : '';
@@ -1029,7 +1051,7 @@ function renderChatItem(chat, displayPreview = '') {
     if (unreadCount > 0) { const unread = document.createElement('span'); unread.className = 'chat-unread-count'; unread.textContent = unreadCount > 99 ? '99+' : String(unreadCount); meta.appendChild(unread); }
     info.append(nameRow, sub, meta);
     const menuButton = document.createElement('button'); menuButton.type = 'button'; menuButton.className = 'chat-menu-trigger';
-    menuButton.textContent = '⋯'; menuButton.setAttribute('aria-label', 'Меню чата');
+    menuButton.appendChild(icebergIcon('more', 21)); menuButton.setAttribute('aria-label', 'Меню чата');
     menuButton.onclick = event => { event.stopPropagation(); const rect = menuButton.getBoundingClientRect(); openChatContextMenu(chat, rect.right, rect.bottom + 6); };
     div.append(av, info, menuButton);
     let pressTimer = null, startX = 0, startY = 0, longPressed = false;
@@ -2243,7 +2265,7 @@ function ensureChatSettingsButton(shouldExist) {
         button.type = 'button';
         button.setAttribute('aria-label', 'Настройки группы или канала');
         button.title = 'Настройки';
-        button.textContent = '⚙️';
+        button.appendChild(icebergIcon('settings', 20));
         header.prepend(button);
     }
     return button;
@@ -3672,7 +3694,7 @@ export async function toggleVoiceRecording() {
         uiState.mediaRecorder?.stop();
         uiState.recording = false;
         btn.classList.remove('recording');
-        btn.textContent = '🎤';
+        btn.replaceChildren(icebergIcon('mic', 21));
         return;
     }
 
