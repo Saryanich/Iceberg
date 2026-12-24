@@ -1,6 +1,6 @@
 
 const DB_NAME = 'iceberg_cache';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
  
 const STORES = {
     profile:    'profile',      // { uid, data, updatedAt }
@@ -9,6 +9,7 @@ const STORES = {
     groups:     'groups',       // { uid, list, updatedAt }
     channels:   'channels',     // { uid, list, updatedAt }
     messages:   'messages',     // { chatId, list, updatedAt }
+    attachments: 'attachments', // encrypted attachment bytes, bounded local cache
     ecdhKeys:   'ecdhKeys',     // { chatId, publicKey, privateKey, createdAt }
     identityKeys: 'identityKeys', // { deviceId, uid, publicKey, privateKey, createdAt }
     deviceDirectory: 'deviceDirectory', // { uid, devices, updatedAt }
@@ -65,7 +66,7 @@ function openDB() {
             if (db.objectStoreNames.contains('sedaKeys')) db.deleteObjectStore('sedaKeys');
             for (const name of Object.values(STORES)) {
                 if (!db.objectStoreNames.contains(name)) {
-                    db.createObjectStore(name, { keyPath: name === 'messages' ? 'chatId' : (name === 'profile' || name === 'settings' ? 'uid' : name === 'ecdhKeys' || name === 'chatKeys' ? 'chatId' : (name === 'identityKeys' ? 'deviceId' : 'uid')) });
+                    db.createObjectStore(name, { keyPath: name === 'messages' ? 'chatId' : (name === 'profile' || name === 'settings' ? 'uid' : name === 'ecdhKeys' || name === 'chatKeys' ? 'chatId' : (name === 'identityKeys' ? 'deviceId' : (name === 'attachments' ? 'id' : 'uid'))) });
                 }
             }
         };
@@ -205,6 +206,58 @@ export async function removeCachedMessage(chatId, msgId) {
 export async function clearCachedMessages(chatId) {
     return await cacheDelete(STORES.messages, chatId);
 }
+
+// Encrypted SEDA attachment cache. Keep a small bounded LRU so repeat chat
+// opens can show media immediately without persisting decrypted plaintext.
+const MAX_CACHED_ATTACHMENT_BYTES = 32 * 1024 * 1024;
+const MAX_CACHED_ATTACHMENTS = 4;
+
+export async function getCachedAttachment(chatId, messageId) {
+    const id = String(chatId) + ':' + String(messageId);
+    const entry = await cacheGet(STORES.attachments, id);
+    if (!entry?.bytes) return null;
+    entry.lastAccessed = Date.now();
+    cachePut(STORES.attachments, entry).catch(() => {});
+    return entry.bytes instanceof Uint8Array ? entry.bytes : new Uint8Array(entry.bytes);
+}
+
+export async function setCachedAttachment(chatId, messageId, value) {
+    const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+    if (!bytes.byteLength || bytes.byteLength > MAX_CACHED_ATTACHMENT_BYTES) return false;
+    const id = String(chatId) + ':' + String(messageId);
+    await cachePut(STORES.attachments, {
+        id, chatId, messageId, bytes,
+        byteLength: bytes.byteLength,
+        updatedAt: Date.now(),
+        lastAccessed: Date.now()
+    });
+    const entries = await tx(STORES.attachments, 'readonly', store => store.getAll());
+    entries.sort((a, b) => (b.lastAccessed || b.updatedAt || 0) - (a.lastAccessed || a.updatedAt || 0));
+    let total = 0;
+    let kept = 0;
+    const remove = [];
+    for (const entry of entries) {
+        const size = Number(entry.byteLength || entry.bytes?.byteLength || 0);
+        if (kept < MAX_CACHED_ATTACHMENTS && total + size <= MAX_CACHED_ATTACHMENT_BYTES) {
+            total += size;
+            kept++;
+        } else remove.push(entry.id);
+    }
+    await Promise.all(remove.map(key => cacheDelete(STORES.attachments, key)));
+    return true;
+}
+
+export async function clearCachedAttachment(chatId, messageId) {
+    return await cacheDelete(STORES.attachments, String(chatId) + ':' + String(messageId));
+}
+
+export async function clearCachedAttachmentsForChat(chatId) {
+    const entries = await tx(STORES.attachments, 'readonly', store => store.getAll());
+    const matching = entries.filter(entry => entry.chatId === chatId);
+    await Promise.all(matching.map(entry => cacheDelete(STORES.attachments, entry.id)));
+    return matching.length;
+}
+
 
 // ===================================================================
 // E2E КЛЮЧИ (ECDH P-256)
