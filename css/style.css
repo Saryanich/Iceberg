@@ -6457,3 +6457,112 @@ button:disabled,
 .profile-avatar-edit { display:grid; place-items:center; }
 .settings-row[data-action="clear-chats"] .ig-icon,
 .settings-row[data-action="clear-messages"] .ig-icon { margin-right:8px; }
+
+
+/* Iceberg icon alignment pass: predictable icon boxes, breathing room and desktop scale. */
+.ig-icon,
+.nav-svg {
+    display: block;
+    flex: 0 0 auto;
+    width: 1.25em;
+    height: 1.25em;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    vertical-align: middle;
+}
+.nav-svg { width: 25px; height: 25px; }
+.bottom-navigation .tab {
+    box-sizing: border-box;
+    min-height: 56px;
+    padding: 7px 5px 8px;
+    gap: 5px;
+    justify-content: center;
+    align-content: center;
+    overflow: visible;
+}
+.bottom-navigation .tab > .nav-icon,
+.bottom-navigation .tab > .nav-plus {
+    width: 32px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    flex: 0 0 30px;
+    line-height: 0;
+}
+.bottom-navigation .tab > span:last-child {
+    display: block;
+    max-width: 100%;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+    letter-spacing: 0;
+}
+.bottom-navigation .tab .nav-icon .ig-icon { width: 25px; height: 25px; }
+.bottom-navigation .tab .nav-plus .ig-icon { width: 26px; height: 26px; }
+.bottom-navigation .tab.nav-find-contact .nav-plus {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+    border-radius: 12px;
+    background: linear-gradient(145deg, var(--accent), var(--accent-dark));
+    box-shadow: 0 4px 12px var(--glow);
+}
+.bottom-navigation .tab.active::after { bottom: 1px; }
+.chat-icon-btn,
+.chat-send,
+.back-btn,
+.btn-icon,
+.chat-menu-trigger,
+.brand-profile-btn,
+.close-modal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    box-sizing: border-box;
+}
+.chat-icon-btn .ig-icon,
+.chat-send .ig-icon,
+.back-btn .ig-icon,
+.btn-icon .ig-icon { width: 22px; height: 22px; }
+.chat-menu-trigger { padding: 0; line-height: 0; }
+.chat-menu-trigger .ig-icon { width: 19px; height: 19px; }
+.settings-row-label .ig-icon,
+.settings-title .ig-icon,
+.chat-context-menu .ig-icon,
+.plus-menu-item .ig-icon {
+    width: 19px;
+    height: 19px;
+    min-width: 19px;
+    min-height: 19px;
+    margin: 0;
+}
+@media (min-width: 768px) {
+    .tabs-container.bottom-navigation { gap: 7px; padding: 10px 12px 12px; }
+    .bottom-navigation .tab { min-height: 64px; padding: 8px 7px 9px; gap: 6px; border-radius: 15px; }
+    .bottom-navigation .tab > .nav-icon,
+    .bottom-navigation .tab > .nav-plus { width: 36px; height: 34px; flex-basis: 34px; }
+    .bottom-navigation .tab .nav-icon .ig-icon,
+    .bottom-navigation .tab .nav-svg { width: 28px; height: 28px; }
+    .bottom-navigation .tab .nav-plus .ig-icon { width: 29px; height: 29px; }
+    .bottom-navigation .tab > span:last-child { font-size: 12px; }
+    .sidebar .tab-content { padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 600px) {
+    .bottom-navigation .tab { min-height: 50px; padding: 5px 3px 7px; gap: 3px; }
+    .bottom-navigation .tab > .nav-icon,
+    .bottom-navigation .tab > .nav-plus { width: 28px; height: 27px; flex-basis: 27px; }
+    .bottom-navigation .tab .nav-icon .ig-icon { width: 22px; height: 22px; }
+    .bottom-navigation .tab .nav-plus .ig-icon { width: 23px; height: 23px; }
+    .bottom-navigation .tab > span:last-child { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bottom-navigation .tab,
+    .chat-icon-btn,
+    .chat-menu-trigger { transition: none !important; }
+}
