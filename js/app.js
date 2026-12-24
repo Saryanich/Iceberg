@@ -845,6 +845,107 @@ function bindUIEvents() {
         }
     };
 
+    // Temporary New Year mode: a lightweight canvas snow layer on every device.
+    const newYearButton = document.getElementById('newYearToggleBtn');
+    const newYearCanvas = document.getElementById('newYearSnow');
+    let newYearFrame = 0;
+    let newYearParticles = [];
+    let newYearContext = null;
+    let newYearWidth = 0;
+    let newYearHeight = 0;
+    let newYearResizeBound = false;
+    const newYearReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+
+    function resizeNewYearSnow() {
+        if (!newYearCanvas) return;
+        const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+        newYearWidth = window.innerWidth;
+        newYearHeight = window.innerHeight;
+        newYearCanvas.width = Math.round(newYearWidth * ratio);
+        newYearCanvas.height = Math.round(newYearHeight * ratio);
+        newYearCanvas.style.width = newYearWidth + 'px';
+        newYearCanvas.style.height = newYearHeight + 'px';
+        newYearContext = newYearCanvas.getContext('2d');
+        if (!newYearContext) return;
+        newYearContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+        const count = newYearWidth <= 768 ? 42 : 78;
+        newYearParticles = Array.from({ length: count }, () => ({
+            x: Math.random() * newYearWidth,
+            y: Math.random() * newYearHeight,
+            radius: 1 + Math.random() * 2.2,
+            speed: .35 + Math.random() * .85,
+            drift: (Math.random() - .5) * .55,
+            phase: Math.random() * Math.PI * 2,
+            alpha: .28 + Math.random() * .48
+        }));
+        if (newYearReducedMotion) drawNewYearSnow();
+    }
+
+    function drawNewYearSnow() {
+        if (!newYearContext) return;
+        newYearContext.clearRect(0, 0, newYearWidth, newYearHeight);
+        for (const flake of newYearParticles) {
+            newYearContext.beginPath();
+            newYearContext.fillStyle = 'rgba(255,255,255,' + flake.alpha + ')';
+            newYearContext.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+            newYearContext.fill();
+        }
+    }
+
+    function animateNewYearSnow() {
+        if (!document.body.classList.contains('new-year-active')) {
+            newYearFrame = 0;
+            return;
+        }
+        if (!newYearContext) resizeNewYearSnow();
+        if (!newYearContext) return;
+        newYearContext.clearRect(0, 0, newYearWidth, newYearHeight);
+        for (const flake of newYearParticles) {
+            flake.phase += .012;
+            flake.x += flake.drift + Math.sin(flake.phase) * .28;
+            flake.y += flake.speed;
+            if (flake.y > newYearHeight + 8) { flake.y = -8; flake.x = Math.random() * newYearWidth; }
+            if (flake.x < -8) flake.x = newYearWidth + 8;
+            if (flake.x > newYearWidth + 8) flake.x = -8;
+            newYearContext.beginPath();
+            newYearContext.fillStyle = 'rgba(255,255,255,' + flake.alpha + ')';
+            newYearContext.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+            newYearContext.fill();
+        }
+        newYearFrame = window.requestAnimationFrame(animateNewYearSnow);
+    }
+
+    function setNewYearMode(enabled, persist = true) {
+        document.body.classList.toggle('new-year-active', enabled);
+        if (newYearButton) {
+            newYearButton.setAttribute('aria-pressed', String(enabled));
+            newYearButton.textContent = enabled ? '✕ Выключить Новый год' : '🎄 Новый год';
+        }
+        if (persist) {
+            try { localStorage.setItem('iceberg_new_year_enabled', enabled ? '1' : '0'); } catch (error) {}
+        }
+        if (enabled) {
+            resizeNewYearSnow();
+            if (!newYearReducedMotion && !newYearFrame) newYearFrame = window.requestAnimationFrame(animateNewYearSnow);
+        } else {
+            if (newYearFrame) window.cancelAnimationFrame(newYearFrame);
+            newYearFrame = 0;
+            if (newYearContext) newYearContext.clearRect(0, 0, newYearWidth, newYearHeight);
+        }
+    }
+
+    newYearButton?.addEventListener('click', () => {
+        setNewYearMode(!document.body.classList.contains('new-year-active'));
+    });
+    if (!newYearResizeBound) {
+        window.addEventListener('resize', () => {
+            if (!document.body.classList.contains('new-year-active')) return;
+            resizeNewYearSnow();
+        }, { passive: true });
+        newYearResizeBound = true;
+    }
+    try { setNewYearMode(localStorage.getItem('iceberg_new_year_enabled') === '1', false); } catch (error) {}
+
     const openSettings = () => {
         document.getElementById('settingsModal').classList.add('active');
         updatePushSettingsUI();
