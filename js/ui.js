@@ -1942,24 +1942,18 @@ async function ensureMessageThread(chatId, membership) {
 export async function selectChat(chat) {
     const uid = authState.user?.uid;
     if (!chat?.uid || !uid) return;
-
     closeCurrentSubscriptions();
     const selectionId = ++chatSelectionSequence;
     const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
-
     prefetchOfflineDeviceKeys([chat.uid]).catch(error =>
         console.warn('[SEDA offline] Could not cache peer device keys:', error?.code || error)
     );
-
     uiState.currentChat = chat;
     uiState.currentGroup = null;
     uiState.currentChannel = null;
     uiState.currentChatId = chatId;
     uiState.currentChatKey = null;
     uiState.sedaSessionReady = false;
-
-    // Switch the screen before any Firestore round-trip. Previously a slow
-    // thread/profile read could make chat rows appear completely unclickable.
     renderChatHeader();
     document.getElementById('chatInputArea').style.display = 'flex';
     document.getElementById('clearChatBtn').style.display = 'inline-block';
@@ -1968,52 +1962,33 @@ export async function selectChat(chat) {
     if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Загрузка сообщений…</div>';
     moveToChatOnMobile();
 
-    // Creating/verifying the parent thread is required by Firestore Rules, but
-    // it must not block navigation. Existing chats can load immediately.
+    // Parent thread verification is background work, never a navigation gate.
     const threadTask = ensureMessageThread(chatId, { kind: 'direct', participants: [chat.uid] }).catch(error => {
         console.error('[Messages] Thread setup:', error?.code || error);
         showToast('Не удалось подготовить историю чата. Проверьте права Firestore.', 'error', 4000);
     });
-
     markChatRead(chat).catch(error =>
         console.debug('[Messages] Could not update read state:', error?.code || error)
     );
-
     const cachedKey = await DB.getChatKey(chatId).catch(error => {
         console.warn('[SEDA] Local chat key is unavailable:', error?.message || error);
         return null;
     });
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
-
     const hasLocalKey = cachedKey?.startsWith('SEDAKEY:') === true;
     const keyReady = hasLocalKey && await DB.isChatKeyShared(chatId).catch(() => false);
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
     uiState.currentChatKey = hasLocalKey ? cachedKey : null;
     uiState.sedaSessionReady = !!keyReady;
 
-    let threadTimedOut = false;
-    let threadTimer;
-    await Promise.race([
-        threadTask,
-        new Promise(resolve => {
-            threadTimer = setTimeout(() => {
-                threadTimedOut = true;
-                resolve();
-            }, 2500);
-        })
-    ]).finally(() => clearTimeout(threadTimer));
-
-    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
     await loadMessages();
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
-    if (threadTimedOut) {
-        threadTask.then(() => {
-            if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
-                loadMessages().catch(error => console.warn('[Messages] Retry after thread setup:', error?.code || error));
-            }
-        });
-    }
     startChatMetaListener(chat);
+    threadTask.then(() => {
+        if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId && !uiState.messagesUnsub) {
+            loadMessages().catch(error => console.warn('[Messages] Retry after thread setup:', error?.code || error));
+        }
+    });
     setTimeout(() => {
         if (uiState.currentChatId === chatId) document.getElementById('messageInput')?.focus();
     }, 100);
@@ -2107,31 +2082,15 @@ export async function selectGroup(group) {
     uiState.sedaSessionReady = !!savedKey?.startsWith('SEDAKEY:');
     uiState.currentChatKey = savedKey;
 
-    // Give Firestore a short opportunity to validate/create the parent document,
-    // but never leave the user staring at the chat list while it is doing so.
-    let refreshTimedOut = false;
-    let threadTimer;
-    await Promise.race([
-        refreshGroupAndThread,
-        new Promise(resolve => {
-            threadTimer = setTimeout(() => {
-                refreshTimedOut = true;
-                resolve();
-            }, 2500);
-        })
-    ]).finally(() => clearTimeout(threadTimer));
-    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
-
     await loadMessages();
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
-    if (refreshTimedOut) {
-        refreshGroupAndThread.then(() => {
-            if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
-                loadMessages().catch(error => console.warn('[Messages] Group retry after thread setup:', error?.code || error));
-            }
-        });
-    }
+    refreshGroupAndThread.then(() => {
+        if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId && !uiState.messagesUnsub) {
+            loadMessages().catch(error => console.warn('[Messages] Group retry after thread setup:', error?.code || error));
+        }
+    });
     startChatMetaListener();
+}
 }
 
 export async function selectChannel(channel) {
@@ -2214,27 +2173,13 @@ export async function selectChannel(channel) {
         }
     })();
 
-    let refreshTimedOut = false;
-    let threadTimer;
-    await Promise.race([
-        refreshChannelAndThread,
-        new Promise(resolve => {
-            threadTimer = setTimeout(() => {
-                refreshTimedOut = true;
-                resolve();
-            }, 2500);
-        })
-    ]).finally(() => clearTimeout(threadTimer));
-    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
     await loadMessages();
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
-    if (refreshTimedOut) {
-        refreshChannelAndThread.then(() => {
-            if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
-                loadMessages().catch(error => console.warn('[Messages] Channel retry after thread setup:', error?.code || error));
-            }
-        });
-    }
+    refreshChannelAndThread.then(() => {
+        if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId && !uiState.messagesUnsub) {
+            loadMessages().catch(error => console.warn('[Messages] Channel retry after thread setup:', error?.code || error));
+        }
+    });
 }
 function ensureChatSettingsButton(shouldExist) {
     const header = document.querySelector('#chatScreen .header-buttons');
@@ -2328,7 +2273,7 @@ function moveToChatOnMobile() {
         requestAnimationFrame(() => {
             if (!screen.classList.contains('show-on-mobile')) return;
             screen.classList.add('ice-chat-opening');
-            setTimeout(() => screen.classList.remove('ice-chat-opening'), 700);
+            setTimeout(() => screen.classList.remove('ice-chat-opening'), 820);
         });
     }
 }
@@ -2353,7 +2298,7 @@ export function closeChat() {
             screen.addEventListener('animationend', finishClose);
             setTimeout(() => {
                 if (closeSequence === chatCloseSequence) screen.classList.remove('ice-chat-closing');
-            }, 660);
+            }, 740);
         }
     }
 
@@ -2378,7 +2323,7 @@ export function closeChat() {
         revokeMessageObjectUrls(messagesArea);
         if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Выберите чат</div>';
     };
-    if (mobilePortrait) setTimeout(resetChatView, 640);
+    if (mobilePortrait) setTimeout(resetChatView, 720);
     else resetChatView();
 }
 
@@ -2666,12 +2611,29 @@ export async function loadMessages() {
     const area = document.getElementById('messagesArea');
     if (!chatId || !area) return;
 
-    // Read the local message cache while the per-user clear marker is checked.
-    // These independent operations previously ran one after another on every chat open.
-    const [historyClearedAt, cachedResult] = await Promise.all([
-        getHistoryClearedAt(chatId),
-        DB.getCachedMessages(chatId).then(value => ({ value })).catch(error => ({ error }))
-    ]);
+    // Render IndexedDB history first; the remote clear-marker read must not block it.
+    revokeMessageObjectUrls(area);
+    area.innerHTML = '';
+    const loading = null;
+    let cachedMessages = [];
+    let hasCache = false;
+    let cachedResult;
+    try { cachedResult = { value: await DB.getCachedMessages(chatId) }; }
+    catch (error) { cachedResult = { error }; }
+    if (loadVersion !== messageLoadVersion || uiState.currentChatId !== chatId) return;
+
+    try {
+        if (cachedResult.error) throw cachedResult.error;
+        cachedMessages = Array.isArray(cachedResult.value) ? cachedResult.value : [];
+        hasCache = cachedMessages.length > 0;
+        if (hasCache) await renderMessagesSequentially(area, cachedMessages, loadVersion, chatId);
+    } catch (err) {
+        console.warn('[Messages] Локальный кэш недоступен:', err);
+    }
+    if (loadVersion !== messageLoadVersion || uiState.currentChatId !== chatId) return;
+
+    // Fail closed if the per-user clear marker cannot be verified.
+    const historyClearedAt = await getHistoryClearedAt(chatId);
     if (loadVersion !== messageLoadVersion || uiState.currentChatId !== chatId) return;
     if (historyClearedAt === null) {
         revokeMessageObjectUrls(area);
@@ -2679,37 +2641,15 @@ export async function loadMessages() {
         showToast('Не удалось проверить отметку очистки истории. Старые сообщения не показаны.', 'error', 5000);
         return;
     }
-
-    revokeMessageObjectUrls(area);
-    area.innerHTML = '';
-    // No technical connection/synchronization notices are inserted into the message timeline.
-    const loading = null;
-    let cachedMessages = [];
-    let hasCache = false;
-
-    try {
-        if (cachedResult.error) throw cachedResult.error;
-        const cached = cachedResult.value;
-        cachedMessages = (Array.isArray(cached) ? cached : [])
-            .filter(message => messageTimestampMillis(message) > historyClearedAt &&
-                !(Array.isArray(message.hiddenFor) && message.hiddenFor.includes(authState.user.uid)));
-        hasCache = cachedMessages.length > 0;
-        if (hasCache) {
-            const rendered = await renderMessagesSequentially(area, cachedMessages, loadVersion, chatId);
-            if (rendered && loading?.row?.isConnected) {
-                updateOperationIndicator(loading, 'Синхронизация новых сообщений…', 'Кэш устройства');
-                area.appendChild(loading.row);
-                area.scrollTop = area.scrollHeight;
-            }
-        }
-    } catch (err) {
-        console.warn('[Messages] Локальный кэш недоступен:', err);
-    }
-
-    if (loadVersion !== messageLoadVersion || uiState.currentChatId !== chatId) {
-        removeOperationIndicator(loading);
-        return;
-    }
+    const safeCachedMessages = cachedMessages.filter(message =>
+        messageTimestampMillis(message) > historyClearedAt &&
+        !(Array.isArray(message.hiddenFor) && message.hiddenFor.includes(authState.user.uid))
+    );
+    if (safeCachedMessages.length !== cachedMessages.length) {
+        cachedMessages = safeCachedMessages;
+        await renderMessagesSequentially(area, cachedMessages, loadVersion, chatId);
+    } else cachedMessages = safeCachedMessages;
+    hasCache = cachedMessages.length > 0;
 
     const mRef = collection(db, 'messages', chatId, 'msgs');
     const messagesQuery = query(mRef, orderBy('timestamp', 'desc'), limit(200));
@@ -2769,6 +2709,7 @@ export async function loadMessages() {
         (err) => {
             if (loadVersion !== messageLoadVersion || uiState.currentChatId !== chatId) return;
             console.error('[onSnapshot] Ошибка:', err);
+            uiState.messagesUnsub = null;
             removeOperationIndicator(loading);
             showToast('Не удалось загрузить сообщения. Проверьте соединение или доступ.', 'error', 4000);
             if (!area.querySelector('.message-bubble')) {
