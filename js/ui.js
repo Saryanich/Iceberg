@@ -2091,7 +2091,6 @@ export async function selectGroup(group) {
     });
     startChatMetaListener();
 }
-}
 
 export async function selectChannel(channel) {
     const uid = authState.user?.uid;
