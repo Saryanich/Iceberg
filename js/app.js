@@ -845,7 +845,7 @@ function bindUIEvents() {
         }
     };
 
-    // Temporary New Year mode: a lightweight canvas snow layer on every device.
+    // New Year mode: layered, detailed snowflakes with varied depth and drift.
     const newYearButton = document.getElementById('newYearToggleBtn');
     const newYearCanvas = document.getElementById('newYearSnow');
     let newYearFrame = 0;
@@ -868,28 +868,68 @@ function bindUIEvents() {
         newYearContext = newYearCanvas.getContext('2d');
         if (!newYearContext) return;
         newYearContext.setTransform(ratio, 0, 0, ratio, 0, 0);
-        const count = newYearWidth <= 768 ? 42 : 78;
-        newYearParticles = Array.from({ length: count }, () => ({
-            x: Math.random() * newYearWidth,
-            y: Math.random() * newYearHeight,
-            radius: 1 + Math.random() * 2.2,
-            speed: .35 + Math.random() * .85,
-            drift: (Math.random() - .5) * .55,
-            phase: Math.random() * Math.PI * 2,
-            alpha: .28 + Math.random() * .48
-        }));
+        const count = newYearWidth <= 768 ? 76 : 142;
+        newYearParticles = Array.from({ length: count }, (_, index) => {
+            const depth = Math.random();
+            return {
+                x: Math.random() * newYearWidth,
+                y: Math.random() * newYearHeight,
+                radius: 1.5 + depth * 3.2,
+                speed: .45 + depth * 1.25,
+                drift: (Math.random() - .5) * .8,
+                phase: Math.random() * Math.PI * 2,
+                rotation: Math.random() * Math.PI,
+                spin: (Math.random() - .5) * .012,
+                alpha: .42 + depth * .48,
+                arms: index % 5 === 0 ? 8 : 6
+            };
+        });
         if (newYearReducedMotion) drawNewYearSnow();
+    }
+
+    function drawSnowflake(flake) {
+        const ctx = newYearContext;
+        ctx.save();
+        ctx.translate(flake.x, flake.y);
+        ctx.rotate(flake.rotation);
+        ctx.globalAlpha = flake.alpha;
+        ctx.strokeStyle = 'rgba(245,251,255,.98)';
+        ctx.fillStyle = 'rgba(255,255,255,.96)';
+        ctx.lineWidth = Math.max(.8, flake.radius * .34);
+        ctx.lineCap = 'round';
+        ctx.shadowColor = 'rgba(205,232,255,.8)';
+        ctx.shadowBlur = flake.radius > 3.1 ? 8 : 3;
+        const arms = flake.arms;
+        for (let i = 0; i < arms; i++) {
+            const angle = Math.PI * 2 * i / arms;
+            const length = flake.radius * 1.8;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(angle) * length, Math.sin(angle) * length);
+            ctx.stroke();
+            if (arms === 6) {
+                const branch = length * .48;
+                const tipX = Math.cos(angle) * branch;
+                const tipY = Math.sin(angle) * branch;
+                for (const side of [-1, 1]) {
+                    const branchAngle = angle + side * .72;
+                    ctx.beginPath();
+                    ctx.moveTo(tipX, tipY);
+                    ctx.lineTo(tipX - Math.cos(branchAngle) * flake.radius * .62, tipY - Math.sin(branchAngle) * flake.radius * .62);
+                    ctx.stroke();
+                }
+            }
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(.7, flake.radius * .2), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
     }
 
     function drawNewYearSnow() {
         if (!newYearContext) return;
         newYearContext.clearRect(0, 0, newYearWidth, newYearHeight);
-        for (const flake of newYearParticles) {
-            newYearContext.beginPath();
-            newYearContext.fillStyle = 'rgba(255,255,255,' + flake.alpha + ')';
-            newYearContext.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-            newYearContext.fill();
-        }
+        for (const flake of newYearParticles) drawSnowflake(flake);
     }
 
     function animateNewYearSnow() {
@@ -902,15 +942,16 @@ function bindUIEvents() {
         newYearContext.clearRect(0, 0, newYearWidth, newYearHeight);
         for (const flake of newYearParticles) {
             flake.phase += .012;
-            flake.x += flake.drift + Math.sin(flake.phase) * .28;
+            flake.rotation += flake.spin;
+            flake.x += flake.drift + Math.sin(flake.phase) * .42;
             flake.y += flake.speed;
-            if (flake.y > newYearHeight + 8) { flake.y = -8; flake.x = Math.random() * newYearWidth; }
-            if (flake.x < -8) flake.x = newYearWidth + 8;
-            if (flake.x > newYearWidth + 8) flake.x = -8;
-            newYearContext.beginPath();
-            newYearContext.fillStyle = 'rgba(255,255,255,' + flake.alpha + ')';
-            newYearContext.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
-            newYearContext.fill();
+            if (flake.y > newYearHeight + 16) {
+                flake.y = -16;
+                flake.x = Math.random() * newYearWidth;
+            }
+            if (flake.x < -16) flake.x = newYearWidth + 16;
+            if (flake.x > newYearWidth + 16) flake.x = -16;
+            drawSnowflake(flake);
         }
         newYearFrame = window.requestAnimationFrame(animateNewYearSnow);
     }
