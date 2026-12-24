@@ -6566,3 +6566,9 @@ button:disabled,
     .chat-icon-btn,
     .chat-menu-trigger { transition: none !important; }
 }
+
+
+/* Five controls are present in the sidebar; reserve five equal columns. */
+.tabs-container.bottom-navigation {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
