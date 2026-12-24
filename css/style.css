@@ -6621,3 +6621,180 @@ body.new-year-active .new-year-desktop-decor { display: block; }
 @media (prefers-reduced-motion: reduce) {
     .new-year-snow, .new-year-lights circle { transition: none !important; animation: none !important; }
 }
+
+
+/* New Year visual upgrade: viewport-level decor is never clipped by chat panels. */
+.new-year-snow {
+    z-index: 8996;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+body.new-year-active .new-year-snow { opacity: 1; visibility: visible; }
+.new-year-desktop-decor {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 8997;
+    pointer-events: none;
+    overflow: hidden;
+}
+body.new-year-active .new-year-desktop-decor { display: block; }
+.new-year-garland {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: clamp(86px, 10vw, 150px);
+    overflow: visible;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,.5));
+}
+.new-year-wire-shadow {
+    fill: none;
+    stroke: rgba(0,0,0,.45);
+    stroke-width: 8;
+    stroke-linecap: round;
+}
+.new-year-wire {
+    fill: none;
+    stroke: #d6b56b;
+    stroke-width: 3.2;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 5px rgba(255,215,130,.75));
+}
+.new-year-lights circle {
+    transform-box: fill-box;
+    transform-origin: center;
+    filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 12px currentColor);
+    animation: newYearBulbGlow 1.5s ease-in-out infinite alternate;
+}
+.new-year-lights circle:nth-child(3n) { animation-delay: -.45s; }
+.new-year-lights circle:nth-child(3n + 1) { animation-delay: -.9s; }
+@keyframes newYearBulbGlow {
+    from { opacity: .58; transform: scale(.84); }
+    to { opacity: 1; transform: scale(1.22); }
+}
+.new-year-tree {
+    position: absolute;
+    right: clamp(18px, 4vw, 64px);
+    bottom: 18px;
+    width: clamp(150px, 17vw, 230px);
+    height: clamp(210px, 25vw, 315px);
+    opacity: 1;
+    filter: drop-shadow(0 12px 22px rgba(0,0,0,.58));
+}
+.tree-layer {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: solid transparent;
+    border-right: solid transparent;
+    border-bottom: solid #167447;
+    filter: drop-shadow(0 4px 5px rgba(0,0,0,.34));
+}
+.tree-layer-one {
+    top: 34px;
+    border-left-width: 42px;
+    border-right-width: 42px;
+    border-bottom-width: 78px;
+    border-bottom-color: #238d55;
+}
+.tree-layer-two {
+    top: 75px;
+    border-left-width: 65px;
+    border-right-width: 65px;
+    border-bottom-width: 105px;
+    border-bottom-color: #167b49;
+}
+.tree-layer-three {
+    top: 126px;
+    border-left-width: 88px;
+    border-right-width: 88px;
+    border-bottom-width: 112px;
+    border-bottom-color: #0f653c;
+}
+.tree-trunk {
+    position: absolute;
+    left: calc(50% - 12px);
+    bottom: 0;
+    width: 24px;
+    height: 36px;
+    border-radius: 3px 3px 6px 6px;
+    background: linear-gradient(90deg,#633a22,#a66b3c,#633a22);
+}
+.tree-star {
+    position: absolute;
+    top: 0;
+    left: calc(50% - 15px);
+    z-index: 5;
+    color: #ffe27b;
+    font-size: 31px;
+    line-height: 1;
+    text-shadow: 0 0 8px #fff2b0, 0 0 20px #ffd34d, 0 0 34px #ffb52e;
+    animation: treeStarPulse 1.8s ease-in-out infinite alternate;
+}
+@keyframes treeStarPulse {
+    from { transform: scale(.9); filter: brightness(.9); }
+    to { transform: scale(1.15); filter: brightness(1.3); }
+}
+.tree-bauble {
+    position: absolute;
+    z-index: 4;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.65);
+    box-shadow: 0 0 7px currentColor, 0 0 16px currentColor;
+    animation: treeLightPulse 1.3s ease-in-out infinite alternate;
+}
+@keyframes treeLightPulse {
+    from { filter: brightness(.72); transform: scale(.88); }
+    to { filter: brightness(1.5); transform: scale(1.16); }
+}
+.bauble-one { top: 76px; left: 43%; background: #ff5367; color: #ff5367; }
+.bauble-two { top: 111px; left: 62%; background: #72c8ff; color: #72c8ff; animation-delay: -.4s; }
+.bauble-three { top: 151px; left: 31%; background: #ffdf69; color: #ffdf69; animation-delay: -.7s; }
+.bauble-four { top: 184px; left: 70%; background: #ff668e; color: #ff668e; animation-delay: -.2s; }
+.bauble-five { top: 93px; left: 25%; background: #75e6ad; color: #75e6ad; animation-delay: -.6s; }
+.bauble-six { top: 139px; left: 51%; background: #ff668e; color: #ff668e; animation-delay: -.9s; }
+.bauble-seven { top: 190px; left: 39%; background: #75caff; color: #75caff; animation-delay: -.3s; }
+.bauble-eight { top: 218px; left: 57%; background: #ffdf69; color: #ffdf69; animation-delay: -.8s; }
+.bauble-nine { top: 239px; left: 22%; background: #ff5367; color: #ff5367; animation-delay: -.5s; }
+.new-year-drifts {
+    display: none;
+    position: fixed;
+    left: -3%;
+    right: -3%;
+    bottom: -2px;
+    height: clamp(44px, 8vh, 100px);
+    z-index: 8998;
+    pointer-events: none;
+    overflow: hidden;
+}
+body.new-year-active .new-year-drifts { display: block; }
+.new-year-drifts::before,
+.new-year-drifts::after,
+.new-year-drifts span {
+    content: '';
+    position: absolute;
+    bottom: -30px;
+    height: 82px;
+    border-radius: 50% 50% 0 0;
+    background: linear-gradient(180deg,rgba(255,255,255,.94),rgba(220,237,250,.9) 55%,rgba(190,216,237,.78));
+    box-shadow: 0 -5px 18px rgba(220,240,255,.22), inset 0 8px 14px rgba(255,255,255,.72);
+}
+.new-year-drifts::before { left: -2%; width: 43%; height: 70px; }
+.new-year-drifts::after { right: -2%; width: 49%; height: 92px; }
+.new-year-drifts span:nth-child(1) { left: 27%; width: 36%; height: 53px; bottom: -35px; }
+.new-year-drifts span:nth-child(2) { left: 53%; width: 27%; height: 64px; bottom: -42px; }
+.new-year-drifts span:nth-child(3) { left: 76%; width: 29%; height: 52px; bottom: -37px; }
+@media (max-width: 768px) {
+    .new-year-desktop-decor { display: none !important; }
+    .new-year-drifts { display: none !important; }
+    .new-year-snow { z-index: 8996; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .new-year-lights circle, .tree-star, .tree-bauble { animation: none !important; }
+}
