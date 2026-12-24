@@ -6427,3 +6427,17 @@ button:disabled,
         animation-duration: .01ms !important;
     }
 }
+
+
+/* Главный экран: меню управления чатом */
+.chat-menu-trigger { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,.055); color: var(--text-primary); font-size: 23px; line-height: 1; cursor: pointer; opacity: .78; transition: background .22s, opacity .22s, transform .22s; }
+.chat-menu-trigger:hover { background: var(--hover); opacity: 1; transform: scale(1.05); }
+.chat-state-icons { font-size: 11px; }
+.chat-item.is-pinned { background: linear-gradient(90deg, rgba(120,160,220,.10), transparent); }
+.chat-context-menu { position: fixed; z-index: 10050; min-width: 238px; max-width: min(290px, calc(100vw - 16px)); padding: 7px; display: flex; flex-direction: column; gap: 3px; border: 1px solid rgba(255,255,255,.16); border-radius: 17px; background: rgba(29,33,43,.94); color: var(--text-primary); box-shadow: 0 18px 55px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.08); backdrop-filter: blur(24px) saturate(150%); -webkit-backdrop-filter: blur(24px) saturate(150%); animation: chatContextIn .2s cubic-bezier(.2,.8,.2,1) both; }
+.chat-context-menu button { width: 100%; min-height: 42px; padding: 10px 12px; border: 0; border-radius: 11px; background: transparent; color: inherit; text-align: left; font: inherit; font-size: 13px; cursor: pointer; transition: background .18s, transform .18s; }
+.chat-context-menu button:hover, .chat-context-menu button:focus-visible { background: rgba(255,255,255,.10); outline: none; }
+.chat-context-menu button:active { transform: scale(.98); }
+.chat-context-menu button.chat-context-danger { color: #ff777e; }
+@keyframes chatContextIn { from { opacity: 0; transform: translateY(7px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (hover: hover) and (pointer: fine) { .chat-menu-trigger { opacity: .45; } .chat-item:hover .chat-menu-trigger { opacity: 1; } }
