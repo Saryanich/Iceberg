@@ -6572,3 +6572,10 @@ button:disabled,
 .tabs-container.bottom-navigation {
     grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+
+
+/* Settings row icons: aligned vector glyphs, never font-dependent. */
+.settings-row-label { display: inline-flex; align-items: center; gap: 8px; }
+.settings-title { display: flex; align-items: center; gap: 9px; }
+.settings-icon { display: inline-grid; place-items: center; flex: 0 0 20px; width: 20px; height: 20px; line-height: 0; }
+.settings-icon .ig-icon { display: block; width: 19px; height: 19px; min-width: 0; min-height: 0; }
