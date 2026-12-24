@@ -34,6 +34,21 @@
     <!-- Фон с частицами -->
     <div id="particles-js"></div>
     <canvas id="newYearSnow" class="new-year-snow" aria-hidden="true"></canvas>
+    <div id="newYearDesktopDecor" class="new-year-desktop-decor" aria-hidden="true">
+        <svg class="new-year-garland" viewBox="0 0 1600 150" preserveAspectRatio="none">
+            <path class="new-year-wire-shadow" d="M-20 8 C180 138 290 20 480 76 S760 148 960 68 S1280 12 1620 84"/>
+            <path class="new-year-wire" d="M-20 8 C180 138 290 20 480 76 S760 148 960 68 S1280 12 1620 84"/>
+            <g class="new-year-lights">
+                <circle cx="70" cy="43" r="8" fill="#ff5267"/><circle cx="170" cy="91" r="7" fill="#63e5b0"/><circle cx="270" cy="83" r="8" fill="#ffd45c"/><circle cx="370" cy="48" r="7" fill="#77baff"/><circle cx="470" cy="73" r="8" fill="#ff6b91"/><circle cx="570" cy="99" r="7" fill="#ffe17a"/><circle cx="670" cy="112" r="8" fill="#65e6bd"/><circle cx="770" cy="112" r="7" fill="#7bbcff"/><circle cx="870" cy="91" r="8" fill="#ff6682"/><circle cx="970" cy="66" r="7" fill="#ffdc69"/><circle cx="1070" cy="48" r="8" fill="#63e5b0"/><circle cx="1170" cy="35" r="7" fill="#78baff"/><circle cx="1270" cy="38" r="8" fill="#ff6682"/><circle cx="1370" cy="56" r="7" fill="#ffe17a"/><circle cx="1470" cy="75" r="8" fill="#65e6bd"/><circle cx="1560" cy="87" r="7" fill="#77baff"/>
+            </g>
+        </svg>
+        <div class="new-year-tree">
+            <span class="tree-star">★</span><span class="tree-layer tree-layer-one"></span><span class="tree-layer tree-layer-two"></span><span class="tree-layer tree-layer-three"></span><span class="tree-trunk"></span>
+            <span class="tree-bauble bauble-one"></span><span class="tree-bauble bauble-two"></span><span class="tree-bauble bauble-three"></span><span class="tree-bauble bauble-four"></span>
+            <span class="tree-bauble bauble-five"></span><span class="tree-bauble bauble-six"></span><span class="tree-bauble bauble-seven"></span><span class="tree-bauble bauble-eight"></span><span class="tree-bauble bauble-nine"></span>
+        </div>
+    </div>
+    <div class="new-year-drifts" aria-hidden="true"><span></span><span></span><span></span></div>
 
     <!-- Toast-контейнер -->
     <div class="toast-container" id="toastContainer"></div>
@@ -403,17 +418,7 @@
 
             <!-- ЭКРАН ЧАТА -->
             <div id="chatScreen" class="chat-screen">
-                <div id="newYearDesktopDecor" class="new-year-desktop-decor" aria-hidden="true">
-                    <svg class="new-year-garland" viewBox="0 0 900 86" preserveAspectRatio="none">
-                        <path d="M-10 8 C120 92 210 12 330 48 S530 92 650 38 S820 8 910 42" fill="none" stroke="#d8b45b" stroke-width="2.5" opacity=".9"/>
-                        <g class="new-year-lights">
-                            <circle cx="55" cy="32" r="5" fill="#ff5b62"/><circle cx="125" cy="52" r="4.5" fill="#62d6a2"/><circle cx="205" cy="43" r="5" fill="#f6d76b"/><circle cx="285" cy="37" r="4.5" fill="#78baff"/><circle cx="365" cy="58" r="5" fill="#ff6b85"/><circle cx="445" cy="65" r="4.5" fill="#f6d76b"/><circle cx="525" cy="62" r="5" fill="#65d9ae"/><circle cx="610" cy="50" r="4.5" fill="#78baff"/><circle cx="690" cy="31" r="5" fill="#ff6b85"/><circle cx="775" cy="24" r="4.5" fill="#f6d76b"/><circle cx="855" cy="30" r="5" fill="#65d9ae"/>
-                        </g>
-                    </svg>
-                    <div class="new-year-tree">
-                        <span class="tree-star">★</span><span class="tree-layer tree-layer-one"></span><span class="tree-layer tree-layer-two"></span><span class="tree-layer tree-layer-three"></span><span class="tree-trunk"></span><span class="tree-bauble bauble-one"></span><span class="tree-bauble bauble-two"></span><span class="tree-bauble bauble-three"></span><span class="tree-bauble bauble-four"></span>
-                    </div>
-                </div>
+
                 <div class="chat-header">
                     <button class="back-btn" aria-label="Назад"><svg class="ig-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
                     <div class="chat-avatar" id="chatAvatar">🧊</div>
