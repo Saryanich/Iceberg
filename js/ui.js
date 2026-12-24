@@ -2311,18 +2311,53 @@ function renderChatHeader() {
 
 function moveToChatOnMobile() {
     if (window.innerWidth <= 768 && window.matchMedia('(orientation:portrait)').matches) {
-        document.getElementById('sidebar')?.classList.add('hide-on-mobile');
-        document.getElementById('chatScreen')?.classList.add('show-on-mobile');
+        const sidebar = document.getElementById('sidebar');
+        const screen = document.getElementById('chatScreen');
+        sidebar?.classList.add('hide-on-mobile');
+        if (!screen) return;
+
+        chatCloseSequence++;
+        screen.classList.remove('ice-chat-closing', 'ice-chat-opening');
+        const x = lastChatLaunchOrigin?.x ?? window.innerWidth / 2;
+        const y = lastChatLaunchOrigin?.y ?? window.innerHeight / 2;
+        screen.style.setProperty('--ice-origin-x', Math.round(x) + 'px');
+        screen.style.setProperty('--ice-origin-y', Math.round(y) + 'px');
+        lastChatLaunchOrigin = null;
+        screen.classList.add('show-on-mobile');
+        void screen.offsetWidth;
+        requestAnimationFrame(() => {
+            if (!screen.classList.contains('show-on-mobile')) return;
+            screen.classList.add('ice-chat-opening');
+            setTimeout(() => screen.classList.remove('ice-chat-opening'), 620);
+        });
     }
 }
 
 export function closeChat() {
-    if (window.innerWidth <= 768 && window.matchMedia('(orientation:portrait)').matches) {
+    const mobilePortrait = window.innerWidth <= 768 && window.matchMedia('(orientation:portrait)').matches;
+    const screen = document.getElementById('chatScreen');
+    let closeSequence = 0;
+    if (mobilePortrait) {
         document.getElementById('sidebar')?.classList.remove('hide-on-mobile');
-        document.getElementById('chatScreen')?.classList.remove('show-on-mobile');
+        if (screen) {
+            closeSequence = ++chatCloseSequence;
+            screen.classList.remove('ice-chat-opening', 'ice-chat-closing');
+            void screen.offsetWidth;
+            screen.classList.add('ice-chat-closing');
+            screen.classList.remove('show-on-mobile');
+            const finishClose = event => {
+                if (event.target !== screen) return;
+                screen.classList.remove('ice-chat-closing');
+                screen.removeEventListener('animationend', finishClose);
+            };
+            screen.addEventListener('animationend', finishClose);
+            setTimeout(() => {
+                if (closeSequence === chatCloseSequence) screen.classList.remove('ice-chat-closing');
+            }, 430);
+        }
     }
+
     closeCurrentSubscriptions();
-    document.getElementById('chatInputArea').style.display = 'none';
     uiState.currentChat = null;
     uiState.currentGroup = null;
     uiState.currentChannel = null;
@@ -2330,13 +2365,21 @@ export function closeChat() {
     uiState.sedaSessionReady = false;
     uiState.currentChatKey = null;
     uiState.replyTo = null;
-    ['clearChatBtn', 'deleteChatBtn'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.style.display = 'none';
-    });
-    const messagesArea = document.getElementById('messagesArea');
-    revokeMessageObjectUrls(messagesArea);
-    messagesArea.innerHTML = '<div class="empty-state">Выберите чат</div>';
+
+    const resetChatView = () => {
+        if (mobilePortrait && closeSequence !== chatCloseSequence) return;
+        const inputArea = document.getElementById('chatInputArea');
+        if (inputArea) inputArea.style.display = 'none';
+        ['clearChatBtn', 'deleteChatBtn'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+        });
+        const messagesArea = document.getElementById('messagesArea');
+        revokeMessageObjectUrls(messagesArea);
+        if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Выберите чат</div>';
+    };
+    if (mobilePortrait) setTimeout(resetChatView, 390);
+    else resetChatView();
 }
 
 function closeCurrentSubscriptions() {
@@ -2381,6 +2424,99 @@ let directChatListUnsubscribe = null;
 let directChatListUid = null;
 let directChatListRefreshTimer = null;
 
+const directThreadSignatures = new Map();
+let incomingIslandSequence = 0;
+let incomingIslandTimer = null;
+
+function threadMessageSignature(data) {
+    const stamp = data?.lastMessageTime;
+    const millis = typeof stamp?.toMillis === 'function' ? stamp.toMillis()
+        : (typeof stamp?.seconds === 'number' ? stamp.seconds * 1000 : Number(stamp) || 0);
+    return [data?.lastMessageSenderId || '', millis, String(data?.lastMessage || '')].join('|');
+}
+
+async function showIncomingMessageIsland(threadId, threadData, uid) {
+    const participants = Array.isArray(threadData?.participants) ? threadData.participants : [];
+    const peerUid = participants.find(value => typeof value === 'string' && value !== uid);
+    if (!peerUid || uiState.currentChatId === threadId || document.visibilityState !== 'visible') return;
+
+    const sequence = ++incomingIslandSequence;
+    let contact = ensureArray(authState.userData?.chats).find(item => item.uid === peerUid && !item.isGroup) || null;
+    if (!contact) {
+        try {
+            const profile = await getDoc(doc(db, 'public_profiles', peerUid));
+            if (profile.exists()) contact = { uid: peerUid, ...profile.data(), isGroup: false };
+        } catch (error) {
+            console.debug('[Incoming island] Contact profile unavailable:', error?.code || '');
+        }
+    }
+    if (sequence !== incomingIslandSequence || uiState.currentChatId === threadId) return;
+
+    contact = contact || { uid: peerUid, nickname: 'Новый контакт', isGroup: false };
+    let island = document.getElementById('iceIncomingIsland');
+    if (!island) {
+        island = document.createElement('button');
+        island.id = 'iceIncomingIsland';
+        island.className = 'ice-incoming-island';
+        island.type = 'button';
+        island.setAttribute('aria-label', 'Открыть входящее сообщение');
+        document.body.appendChild(island);
+    }
+    island.replaceChildren();
+
+    const avatar = document.createElement('span');
+    avatar.className = 'ice-incoming-avatar';
+    if (contact.avatar) {
+        const image = document.createElement('img');
+        image.src = contact.avatar;
+        image.alt = '';
+        avatar.appendChild(image);
+    } else {
+        avatar.textContent = (contact.nickname || contact.globalId || '👤').charAt(0).toUpperCase();
+    }
+
+    const copy = document.createElement('span');
+    copy.className = 'ice-incoming-copy';
+    const name = document.createElement('strong');
+    name.textContent = contact.nickname || (contact.globalId ? '@' + contact.globalId : 'Пользователь');
+    const preview = document.createElement('span');
+    preview.textContent = String(threadData.lastMessage || 'Новое сообщение').slice(0, 110);
+    copy.append(name, preview);
+
+    const mark = document.createElement('span');
+    mark.className = 'ice-incoming-mark';
+    mark.textContent = '●';
+    island.append(avatar, copy, mark);
+    island.dataset.threadId = threadId;
+    island.onclick = async () => {
+        const selectedThreadId = island.dataset.threadId;
+        if (selectedThreadId !== threadId) return;
+        setChatLaunchOriginFromElement(island);
+        island.classList.add('is-leaving');
+        const chat = {
+            uid: peerUid,
+            globalId: contact.globalId || '',
+            nickname: contact.nickname || '',
+            email: contact.email || '',
+            avatar: contact.avatar || null,
+            mood: contact.mood || null,
+            isGroup: false
+        };
+        if (incomingIslandTimer) clearTimeout(incomingIslandTimer);
+        island.remove();
+        await selectChat(chat);
+    };
+
+    island.classList.remove('is-leaving', 'is-visible');
+    void island.offsetWidth;
+    requestAnimationFrame(() => island.classList.add('is-visible'));
+    if (incomingIslandTimer) clearTimeout(incomingIslandTimer);
+    incomingIslandTimer = setTimeout(() => {
+        island.classList.remove('is-visible');
+        setTimeout(() => island.remove(), 300);
+    }, 6500);
+}
+
 export function subscribeDirectChatUpdates() {
     const uid = authState.user?.uid;
     if (!uid) return;
@@ -2393,8 +2529,27 @@ export function subscribeDirectChatUpdates() {
         where('participants', 'array-contains', uid), limit(100));
     directChatListUnsubscribe = onSnapshot(q, snapshot => {
         if (authState.user?.uid !== uid) return;
+        snapshot.docChanges().forEach(change => {
+            directChatSummaryCache.delete(change.doc.id);
+            const data = change.doc.data();
+            const nextSignature = threadMessageSignature(data);
+            const previousSignature = directThreadSignatures.get(change.doc.id);
+            directThreadSignatures.set(change.doc.id, nextSignature);
+
+            // Added documents seed the baseline; only a later remote modification
+            // from the other participant can raise the in-app island.
+            if (change.type === 'modified' &&
+                previousSignature !== undefined &&
+                previousSignature !== nextSignature &&
+                data.lastMessageSenderId &&
+                data.lastMessageSenderId !== uid &&
+                data.lastMessageTime &&
+                String(data.lastMessage || '').trim()) {
+                showIncomingMessageIsland(change.doc.id, data, uid)
+                    .catch(error => console.warn('[Incoming island]', error?.code || error));
+            }
+        });
         // Keep participant-only document listeners ready for delayed legacy SEDA handshakes.
-        snapshot.docChanges().forEach(change => directChatSummaryCache.delete(change.doc.id));
         directThreadIndexCache.set(uid, {
             rows: snapshot.docs.map(thread => ({ id: thread.id, data: thread.data() })),
             checkedAt: Date.now()
@@ -2423,7 +2578,11 @@ export function cleanupChatSubscriptions() {
     directChatListUnsubscribe = null;
     directChatListUid = null;
     directThreadIndexCache.clear();
+    directThreadSignatures.clear();
     directChatSummaryCache.clear();
+    incomingIslandSequence++;
+    if (incomingIslandTimer) clearTimeout(incomingIslandTimer);
+    document.getElementById('iceIncomingIsland')?.remove();
     chatVisibilityMarkerCache.clear();
     stopSedaHandshakeWatchers();
     for (const key of ['messagesUnsub', 'chatMetaUnsub', 'sedaHandshakeUnsub']) {
@@ -4480,46 +4639,130 @@ export async function openChatWithContact(contact) {
     loadChats();
     switchTab('chats');
 }
+let tabTransitionSequence = 0;
+
 export function switchTab(tab) {
-    const tabs = document.querySelectorAll('.tab');
+    const tabs = document.querySelectorAll('.bottom-navigation .tab');
     const panes = document.querySelectorAll('.tab-pane');
     const map = { chats: 0, channels: 1, contacts: 3 };
     const idx = map[tab];
     const pane = document.getElementById(tab + 'Pane');
+    if (!pane) return;
 
-    tabs.forEach(t => t.classList.remove('active'));
-    panes.forEach(p => {
-        p.classList.remove('active', 'ice-tab-enter');
-        p.setAttribute('aria-hidden', 'true');
-    });
-
-    if (idx !== undefined && tabs[idx]) {
-        tabs[idx].classList.add('active');
-        tabs[idx].setAttribute('aria-selected', 'true');
-    }
+    const sequence = ++tabTransitionSequence;
+    const outgoing = document.querySelector('.tab-pane.active');
     tabs.forEach((item, index) => {
-        if (index !== idx) item.setAttribute('aria-selected', 'false');
+        item.classList.toggle('active', index === idx);
+        item.setAttribute('aria-selected', String(index === idx));
     });
 
-    if (pane) {
-        pane.classList.add('active');
-        pane.setAttribute('aria-hidden', 'false');
+    panes.forEach(item => {
+        if (item !== outgoing && item !== pane) {
+            item.classList.remove('active', 'ice-tab-enter', 'ice-tab-exit');
+            item.setAttribute('aria-hidden', 'true');
+        }
+    });
 
-        // Restart the entrance motion on every real tab change.
-        // Reading offsetWidth commits the reset before the class is restored.
-        void pane.offsetWidth;
-        pane.classList.add('ice-tab-enter');
-        const finishTabMotion = event => {
-            if (event.target !== pane) return;
-            pane.classList.remove('ice-tab-enter');
-            pane.removeEventListener('animationend', finishTabMotion);
+    if (outgoing && outgoing !== pane) {
+        outgoing.classList.remove('ice-tab-enter', 'ice-tab-exit');
+        outgoing.setAttribute('aria-hidden', 'true');
+        void outgoing.offsetWidth;
+        outgoing.classList.add('ice-tab-exit');
+        const finishOutgoing = event => {
+            if (event.target !== outgoing) return;
+            outgoing.classList.remove('active', 'ice-tab-exit');
+            outgoing.removeEventListener('animationend', finishOutgoing);
         };
-        pane.addEventListener('animationend', finishTabMotion);
+        outgoing.addEventListener('animationend', finishOutgoing);
+        // Fallback for reduced-motion modes where animationend may not fire.
+        setTimeout(() => {
+            if (sequence === tabTransitionSequence) {
+                outgoing.classList.remove('active', 'ice-tab-exit');
+            }
+        }, 470);
     }
+
+    pane.classList.remove('ice-tab-exit', 'ice-tab-enter');
+    pane.classList.add('active');
+    pane.setAttribute('aria-hidden', 'false');
+    void pane.offsetWidth;
+    pane.classList.add('ice-tab-enter');
+    const finishIncoming = event => {
+        if (event.target !== pane) return;
+        pane.classList.remove('ice-tab-enter');
+        pane.removeEventListener('animationend', finishIncoming);
+    };
+    pane.addEventListener('animationend', finishIncoming);
+    setTimeout(() => {
+        if (sequence === tabTransitionSequence) pane.classList.remove('ice-tab-enter');
+    }, 470);
 
     if (tab === 'chats') loadChats();
     else if (tab === 'channels') loadChannels();
     else if (tab === 'contacts') loadContacts();
+}
+
+// One horizontal gesture system for the tab rail and the full-screen chat.
+(() => {
+    if (window.__icebergSwipeNavigationReady) return;
+    window.__icebergSwipeNavigationReady = true;
+    let start = null;
+
+    document.addEventListener('touchstart', event => {
+        const touch = event.changedTouches?.[0];
+        if (!touch) return;
+        const target = event.target;
+        const tabArea = target.closest?.('.tab-content');
+        const chatScreen = target.closest?.('#chatScreen.chat-screen.show-on-mobile');
+        if (tabArea) {
+            start = { x: touch.clientX, y: touch.clientY, mode: 'tabs' };
+        } else if (chatScreen && !target.closest?.('.chat-input-area, input, textarea, button, [contenteditable="true"], .ice-incoming-island')) {
+            start = { x: touch.clientX, y: touch.clientY, mode: 'chat' };
+        } else {
+            start = null;
+        }
+    }, { passive: true });
+
+    document.addEventListener('touchend', event => {
+        const touch = event.changedTouches?.[0];
+        if (!touch || !start) return;
+        const dx = touch.clientX - start.x;
+        const dy = touch.clientY - start.y;
+        const mode = start.mode;
+        start = null;
+        if (Math.abs(dy) > 76 || Math.abs(dx) < (mode === 'tabs' ? 58 : 96)) return;
+
+        if (mode === 'chat' && dx > 0) {
+            closeChat();
+            return;
+        }
+        if (mode === 'tabs') {
+            const order = ['chats', 'channels', 'contacts'];
+            const activeId = document.querySelector('.tab-pane.active')?.id;
+            const current = order.indexOf((activeId || '').replace('Pane', ''));
+            if (current < 0) return;
+            const next = dx < 0 ? Math.min(order.length - 1, current + 1) : Math.max(0, current - 1);
+            if (next !== current) switchTab(order[next]);
+        }
+    }, { passive: true });
+
+    document.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+})();
+
+// Remember the tapped rounded row so the chat can expand from that exact point.
+let lastChatLaunchOrigin = null;
+let chatCloseSequence = 0;
+document.addEventListener('pointerdown', event => {
+    const row = event.target.closest?.('.chat-item, .group-item, .channel-item');
+    if (!row) return;
+    const rect = row.getBoundingClientRect();
+    lastChatLaunchOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}, true);
+
+function setChatLaunchOriginFromElement(element) {
+    if (!element?.getBoundingClientRect) return;
+    const rect = element.getBoundingClientRect();
+    lastChatLaunchOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
 let autoDeleteInterval = null;
