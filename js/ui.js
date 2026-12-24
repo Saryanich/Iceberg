@@ -4592,8 +4592,98 @@ export async function notifyTyping() {
     }, 2000);
 }
 
-export async function clearChatById(uid,_unused='',explicitChatId='',kind='chat'){const chatId=explicitChatId||'sedaultra_'+[authState.user.uid,uid].sort().join('_');if(!confirm('Очистить историю только у вас?'))return false;try{await setDoc(doc(db,'chat_clears',authState.user.uid,'items',chatId),{clearedAt:serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});await DB.clearCachedMessages(chatId);if(uiState.currentChatId===chatId)await loadMessages();showToast('История очищена','success');return true;}catch(e){console.error('[Chat clear]',e);showToast('Не удалось очистить историю. Проверьте доступ к Firestore.','error');return false;}}
-export async function deleteChatById(uid){if(!confirm('Удалить чат из списка и скрыть историю только у вас?'))return false;try{const chatId='sedaultra_'+[authState.user.uid,uid].sort().join('_');await setDoc(doc(db,'chat_clears',authState.user.uid,'items',chatId),{clearedAt:serverTimestamp(),hidden:true,hiddenAt:serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});chatVisibilityMarkerCache.delete(authState.user.uid + ':' + chatId);await DB.clearCachedMessages(chatId);const chats=ensureArray(authState.userData.chats).filter(c=>!(c.uid===uid&&!c.isGroup));await updateDoc(doc(db,'users',authState.user.uid),{chats});authState.userData.chats=chats;await DB.Lists.setChats(authState.user.uid,chats);if(uiState.currentChatId===chatId)closeChat();loadChats();showToast('Чат удалён из списка','success');return true;}catch(e){console.error('[Chat delete]',e);showToast('Не удалось удалить чат','error');return false;}}
+async function purgeThreadMessages(chatId) {
+    const messagesRef = collection(db, 'messages', chatId, 'msgs');
+    let removed = 0;
+    while (true) {
+        const snapshot = await getDocs(query(messagesRef, limit(400)));
+        if (snapshot.empty) break;
+        // Clean nested SEDA chunks and legacy Storage objects before removing message docs.
+        for (const messageDoc of snapshot.docs) {
+            const message = messageDoc.data();
+            await deleteFirestoreAttachmentChunks(chatId, messageDoc.id);
+            const path = typeof message.attachment?.path === 'string' ? message.attachment.path : null;
+            if (path) {
+                try { await deleteObject(storageRef(storage, path)); }
+                catch (error) {
+                    if (error?.code !== 'storage/object-not-found') throw error;
+                }
+            }
+        }
+        const batch = writeBatch(db);
+        snapshot.docs.forEach(messageDoc => batch.delete(messageDoc.ref));
+        await batch.commit();
+        removed += snapshot.size;
+    }
+    return removed;
+}
+
+export async function clearChatById(uid, _unused = '', explicitChatId = '', kind = 'chat') {
+    const chatId = explicitChatId || 'sedaultra_' + [authState.user.uid, uid].sort().join('_');
+    if (!authState.user?.uid || !chatId) return false;
+    if (!confirm('Полностью очистить историю у всех участников? Сообщения и вложения будут удалены без возможности восстановления.')) return false;
+    try {
+        const removed = await purgeThreadMessages(chatId);
+        await DB.clearCachedMessages(chatId);
+        if (uiState.currentChatId === chatId) await loadMessages();
+        showToast('История очищена у всех. Удалено сообщений: ' + removed, 'success', 4500);
+        return true;
+    } catch (error) {
+        console.error('[Chat clear for everyone]', error);
+        showToast('Не удалось полностью очистить историю. Проверьте Firestore / Storage Rules.', 'error', 5000);
+        return false;
+    }
+}
+
+export async function deleteChatById(peerUid) {
+    const currentUid = authState.user?.uid;
+    if (!currentUid || !peerUid) return false;
+    const chatId = 'sedaultra_' + [currentUid, peerUid].sort().join('_');
+    if (!confirm('Удалить чат у всех участников вместе со всей историей? Это действие нельзя отменить.')) return false;
+    try {
+        await purgeThreadMessages(chatId);
+        const threadRef = doc(db, 'messages', chatId);
+        await deleteDoc(threadRef);
+        await DB.clearCachedMessages(chatId);
+
+        // Remove the conversation entry from both participant profiles where rules permit it.
+        const participants = [currentUid, peerUid];
+        let peerListUpdated = true;
+        for (const ownerUid of participants) {
+            try {
+                const userRef = doc(db, 'users', ownerUid);
+                const userSnap = ownerUid === currentUid
+                    ? null
+                    : await getDoc(userRef);
+                const source = ownerUid === currentUid
+                    ? authState.userData
+                    : (userSnap?.exists() ? userSnap.data() : null);
+                if (!source) continue;
+                const chats = ensureArray(source.chats).filter(chat => chat.uid !== (ownerUid === currentUid ? peerUid : currentUid));
+                await updateDoc(userRef, { chats });
+                if (ownerUid === currentUid) {
+                    authState.userData.chats = chats;
+                    await DB.Lists.setChats(currentUid, chats);
+                }
+            } catch (error) {
+                if (ownerUid !== currentUid) peerListUpdated = false;
+                else throw error;
+            }
+        }
+        chatVisibilityMarkerCache.delete(currentUid + ':' + chatId);
+        if (uiState.currentChatId === chatId) closeChat();
+        await loadChats();
+        showToast(peerListUpdated
+            ? 'Чат и история удалены у всех участников'
+            : 'История и чат удалены. Список второго участника обновится после синхронизации.',
+            peerListUpdated ? 'success' : 'warning', 5000);
+        return true;
+    } catch (error) {
+        console.error('[Chat delete for everyone]', error);
+        showToast('Не удалось удалить чат полностью. Проверьте Firestore / Storage Rules.', 'error', 5000);
+        return false;
+    }
+}
 export async function clearCurrentChat(){if(!uiState.currentChatId||!authState.user?.uid)return;const kind=uiState.currentChannel?'channel':uiState.currentGroup?'group':'chat';await clearChatById(uiState.currentChat?.uid||'','',uiState.currentChatId,kind);}
 export async function deleteCurrentChat() {
     if (!uiState.currentChat) return;
