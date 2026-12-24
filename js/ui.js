@@ -1970,6 +1970,8 @@ export async function selectChat(chat) {
     markChatRead(chat).catch(error =>
         console.debug('[Messages] Could not update read state:', error?.code || error)
     );
+    // Start the local history read immediately, in parallel with local key lookup.
+    const messagesTask = loadMessages();
     const cachedKey = await DB.getChatKey(chatId).catch(error => {
         console.warn('[SEDA] Local chat key is unavailable:', error?.message || error);
         return null;
@@ -1981,7 +1983,7 @@ export async function selectChat(chat) {
     uiState.currentChatKey = hasLocalKey ? cachedKey : null;
     uiState.sedaSessionReady = !!keyReady;
 
-    await loadMessages();
+    await messagesTask;
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
     startChatMetaListener(chat);
     threadTask.then(() => {
@@ -2074,6 +2076,7 @@ export async function selectGroup(group) {
         }
     })();
 
+    const messagesTask = loadMessages();
     const savedKey = await DB.getChatKey(chatId).catch(error => {
         console.warn('[SEDA] Group key cache unavailable:', error?.message || error);
         return null;
@@ -2082,7 +2085,7 @@ export async function selectGroup(group) {
     uiState.sedaSessionReady = !!savedKey?.startsWith('SEDAKEY:');
     uiState.currentChatKey = savedKey;
 
-    await loadMessages();
+    await messagesTask;
     if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
     refreshGroupAndThread.then(() => {
         if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId && !uiState.messagesUnsub) {
