@@ -6327,3 +6327,53 @@ button:disabled,
 @media (prefers-reduced-motion: reduce) {
     .msg-action-bar, .msg-action-bar.is-closing { animation-duration: 1ms !important; }
 }
+
+
+/* ICEBERG — unified, slower iOS-style chat motion.
+   One primary movement per surface; remove the competing clip-path reveal. */
+@media (max-width: 768px) and (orientation: portrait) {
+    #sidebar {
+        transition: transform 720ms cubic-bezier(.22, 1, .36, 1), opacity 560ms cubic-bezier(.22, 1, .36, 1);
+        will-change: transform, opacity;
+    }
+    #sidebar.hide-on-mobile { opacity: .94; }
+    #chatScreen.chat-screen {
+        transition: transform 760ms cubic-bezier(.22, 1, .36, 1), opacity 520ms cubic-bezier(.22, 1, .36, 1);
+        will-change: transform, opacity;
+        backface-visibility: hidden;
+    }
+    #chatScreen.chat-screen.show-on-mobile { transform: translate3d(0,0,0); opacity: 1; }
+    #chatScreen.chat-screen.show-on-mobile.ice-chat-opening {
+        animation: icebergChatSoftOpen 760ms cubic-bezier(.22, 1, .36, 1) both;
+        clip-path: none !important;
+    }
+    #chatScreen.chat-screen.ice-chat-closing {
+        transform: translate3d(0,0,0) !important;
+        animation: icebergChatSoftClose 700ms cubic-bezier(.4, 0, .2, 1) both;
+        clip-path: none !important;
+    }
+}
+@keyframes icebergChatSoftOpen {
+    0% { opacity: .72; filter: blur(5px); }
+    55% { opacity: 1; filter: blur(0); }
+    100% { opacity: 1; filter: blur(0); }
+}
+@keyframes icebergChatSoftClose {
+    0% { opacity: 1; filter: blur(0); }
+    100% { opacity: .78; filter: blur(4px); }
+}
+#chatScreen .message-bubble {
+    animation: icebergMessageSettle 480ms cubic-bezier(.22, 1, .36, 1) both;
+    backface-visibility: hidden;
+}
+@keyframes icebergMessageSettle {
+    0% { opacity: 0; transform: translate3d(0,12px,0) scale(.975); filter: blur(3px); }
+    68% { opacity: 1; filter: blur(0); }
+    100% { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    #sidebar, #chatScreen.chat-screen, #chatScreen .message-bubble {
+        transition-duration: .01ms !important;
+        animation-duration: .01ms !important;
+    }
+}
