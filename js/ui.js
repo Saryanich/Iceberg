@@ -2328,7 +2328,7 @@ function moveToChatOnMobile() {
         requestAnimationFrame(() => {
             if (!screen.classList.contains('show-on-mobile')) return;
             screen.classList.add('ice-chat-opening');
-            setTimeout(() => screen.classList.remove('ice-chat-opening'), 620);
+            setTimeout(() => screen.classList.remove('ice-chat-opening'), 700);
         });
     }
 }
@@ -4277,29 +4277,18 @@ export async function deleteMessage(id, scope = 'everyone') {
 
         // Remove nested attachment chunks before deleting the parent message:
         // Firestore does not cascade-delete subcollections.
-        let attachmentCleanupFailed = false;
-        try {
-            await deleteFirestoreAttachmentChunks(chatId, id);
-        } catch (chunkError) {
-            attachmentCleanupFailed = true;
-            console.warn('[Messages] Attachment chunks could not be deleted:', chunkError);
-        }
+        await deleteFirestoreAttachmentChunks(chatId, id);
         const attachmentPath = typeof message.attachment?.path === 'string' ? message.attachment.path : null;
         if (attachmentPath) {
             try { await deleteObject(storageRef(storage, attachmentPath)); }
             catch (storageError) {
-                if (storageError?.code !== 'storage/object-not-found') {
-                    attachmentCleanupFailed = true;
-                    console.warn('[Messages] Storage attachment cleanup failed:', storageError?.code || storageError);
-                }
+                if (storageError?.code !== 'storage/object-not-found') throw storageError;
             }
         }
         await deleteDoc(ref);
         const cached = await DB.getCachedMessages(chatId).catch(() => []);
         await DB.setCachedMessages(chatId, (Array.isArray(cached) ? cached : []).filter(item => item.id !== id)).catch(() => {});
-        showToast(attachmentCleanupFailed
-            ? 'Сообщение удалено. Часть старых файлов не удалось очистить.'
-            : 'Сообщение полностью удалено у всех', attachmentCleanupFailed ? 'warning' : 'success', 4500);
+        showToast('Сообщение полностью удалено у всех', 'success', 4500);
     } catch (error) {
         console.error('[Messages] Не удалось удалить сообщение:', error);
         showToast('Не удалось удалить сообщение' + (error?.code ? ' (' + error.code + ')' : ''), 'error', 4500);
