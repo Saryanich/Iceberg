@@ -940,9 +940,19 @@ async function persistChatList(chats) {
     await updateDoc(doc(db, 'users', uid), { chats: normalized });
     return true;
 }
-async function chatPasswordHash(value) {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(value)));
-    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+async function chatPasswordHash(value, saltHex = null) {
+    const salt = saltHex
+        ? new Uint8Array(saltHex.match(/.{2}/g).map(part => parseInt(part, 16)))
+        : crypto.getRandomValues(new Uint8Array(16));
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(value)), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, key, 256);
+    const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return hex(salt) + ':' + hex(new Uint8Array(bits));
+}
+async function verifyChatPassword(value, stored) {
+    const salt = String(stored || '').split(':')[0];
+    if (!/^[a-f0-9]{32}$/i.test(salt)) return false;
+    return await chatPasswordHash(value, salt) === stored;
 }
 function closeChatContextMenu() { document.querySelector('.chat-context-menu')?.remove(); }
 function openChatContextMenu(chat, x, y) {
@@ -959,7 +969,7 @@ function openChatContextMenu(chat, x, y) {
             if (chat.lockHash) {
                 const password = prompt('Введите пароль для снятия блокировки:');
                 if (password === null) return;
-                if (await chatPasswordHash(password) !== chat.lockHash) { showToast('Неверный пароль', 'error'); return; }
+                if (!(await verifyChatPassword(password, chat.lockHash))) { showToast('Неверный пароль', 'error'); return; }
             } else {
                 const password = prompt('Придумайте пароль для блокировки этого чата:');
                 if (password === null) return;
@@ -1032,12 +1042,8 @@ function renderChatItem(chat, displayPreview = '') {
     div.addEventListener('pointermove', event => { if (Math.abs(event.clientX - startX) > 10 || Math.abs(event.clientY - startY) > 10) cancelPress(); });
     div.addEventListener('pointerup', cancelPress); div.addEventListener('pointercancel', cancelPress);
     div.addEventListener('contextmenu', event => { event.preventDefault(); openChatContextMenu(chat, event.clientX, event.clientY); });
-    div.onclick = async event => {
+    div.onclick = event => {
         if (event.target.closest('button') || longPressed) { longPressed = false; return; }
-        if (chat.lockHash) {
-            const password = prompt('Этот чат заблокирован. Введите пароль:');
-            if (password === null || await chatPasswordHash(password) !== chat.lockHash) { if (password !== null) showToast('Неверный пароль', 'error'); return; }
-        }
         selectChat(chat);
     };
     return div;
@@ -1973,6 +1979,14 @@ async function ensureMessageThread(chatId, membership) {
 export async function selectChat(chat) {
     const uid = authState.user?.uid;
     if (!chat?.uid || !uid) return;
+    if (chat.lockHash) {
+        const password = prompt('Этот чат заблокирован. Введите пароль:');
+        if (password === null) return;
+        if (!(await verifyChatPassword(password, chat.lockHash))) {
+            showToast('Неверный пароль', 'error');
+            return;
+        }
+    }
     closeCurrentSubscriptions();
     const selectionId = ++chatSelectionSequence;
     const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
