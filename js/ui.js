@@ -2353,7 +2353,7 @@ export function closeChat() {
             screen.addEventListener('animationend', finishClose);
             setTimeout(() => {
                 if (closeSequence === chatCloseSequence) screen.classList.remove('ice-chat-closing');
-            }, 430);
+            }, 660);
         }
     }
 
@@ -2378,7 +2378,7 @@ export function closeChat() {
         revokeMessageObjectUrls(messagesArea);
         if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Выберите чат</div>';
     };
-    if (mobilePortrait) setTimeout(resetChatView, 390);
+    if (mobilePortrait) setTimeout(resetChatView, 640);
     else resetChatView();
 }
 
@@ -2691,7 +2691,8 @@ export async function loadMessages() {
         if (cachedResult.error) throw cachedResult.error;
         const cached = cachedResult.value;
         cachedMessages = (Array.isArray(cached) ? cached : [])
-            .filter(message => messageTimestampMillis(message) > historyClearedAt);
+            .filter(message => messageTimestampMillis(message) > historyClearedAt &&
+                !(Array.isArray(message.hiddenFor) && message.hiddenFor.includes(authState.user.uid)));
         hasCache = cachedMessages.length > 0;
         if (hasCache) {
             const rendered = await renderMessagesSequentially(area, cachedMessages, loadVersion, chatId);
@@ -2722,7 +2723,8 @@ export async function loadMessages() {
             let incoming = [];
             snap.forEach(d => incoming.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pending: d.metadata.hasPendingWrites }));
             incoming.reverse();
-            incoming = incoming.filter(message => messageTimestampMillis(message) > historyClearedAt);
+            incoming = incoming.filter(message => messageTimestampMillis(message) > historyClearedAt &&
+                !(Array.isArray(message.hiddenFor) && message.hiddenFor.includes(authState.user.uid)));
 
             const snapshotIds = new Set(incoming.map(message => message.id));
             const locallyQueued = cachedMessages.filter(message =>
@@ -3860,8 +3862,10 @@ function closeActionBar() {
         actionBarOutsideHandler = null;
     }
     if (uiState.activeActionBar) {
-        uiState.activeActionBar.remove();
+        const closingBar = uiState.activeActionBar;
         uiState.activeActionBar = null;
+        closingBar.classList.add('is-closing');
+        setTimeout(() => closingBar.remove(), 220);
     }
 }
 
@@ -3876,20 +3880,24 @@ async function openMessageActionBar(id, msgEl) {
         if (!d.exists() || chatId !== uiState.currentChatId || !msgEl.isConnected) return;
         const m = d.data();
         const isOwn = m.senderId === uid;
-        const canDelete = isOwn || (uiState.currentChannel && uiState.currentChannel.isAdmin);
+        const canDelete = true; // Any conversation participant may remove a message for everyone.
         const canEdit = isOwn && m.type === 'text' && !m.deleted;
 
         const bar = document.createElement('div');
         bar.className = 'msg-action-bar';
 
-        for (const emoji of REACTION_EMOJIS.slice(0, 5)) {
+        const reactionStrip = document.createElement('div');
+        reactionStrip.className = 'reaction-strip';
+        for (const emoji of REACTION_EMOJIS) {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'reaction-btn';
             btn.textContent = emoji;
+            btn.setAttribute('aria-label', 'Реакция ' + emoji);
             btn.onclick = (e) => { e.stopPropagation(); toggleReaction(id, emoji, e); closeActionBar(); };
-            bar.appendChild(btn);
+            reactionStrip.appendChild(btn);
         }
+        bar.appendChild(reactionStrip);
 
         const sep = document.createElement('div');
         sep.className = 'bar-sep';
@@ -3918,12 +3926,19 @@ async function openMessageActionBar(id, msgEl) {
             bar.appendChild(editBtn);
         }
         if (canDelete) {
-            const delBtn = document.createElement('button');
-            delBtn.type = 'button';
-            delBtn.className = 'bar-btn danger';
-            delBtn.textContent = '🗑';
-            delBtn.onclick = (e) => { e.stopPropagation(); closeActionBar(); deleteMessage(id); };
-            bar.appendChild(delBtn);
+            const delMineBtn = document.createElement('button');
+            delMineBtn.type = 'button';
+            delMineBtn.className = 'bar-btn danger';
+            delMineBtn.textContent = 'Удалить у меня';
+            delMineBtn.onclick = (e) => { e.stopPropagation(); closeActionBar(); deleteMessage(id, 'me'); };
+            bar.appendChild(delMineBtn);
+
+            const delAllBtn = document.createElement('button');
+            delAllBtn.type = 'button';
+            delAllBtn.className = 'bar-btn danger';
+            delAllBtn.textContent = 'Удалить у всех';
+            delAllBtn.onclick = (e) => { e.stopPropagation(); closeActionBar(); deleteMessage(id, 'everyone'); };
+            bar.appendChild(delAllBtn);
         }
 
         bar.style.position = 'fixed';
@@ -3931,7 +3946,7 @@ async function openMessageActionBar(id, msgEl) {
         bar.style.top = '8px';
         bar.style.maxWidth = 'calc(100vw - 16px)';
         bar.style.boxSizing = 'border-box';
-        bar.style.flexWrap = 'wrap';
+        bar.style.flexWrap = 'nowrap';
         document.body.appendChild(bar);
 
         const mr = msgEl.getBoundingClientRect();
@@ -4235,60 +4250,56 @@ export function cancelReply() {
     if (input) input.value = '';
 }
 
-export async function deleteMessage(id) {
-    if (!confirm('Удалить сообщение?')) return;
+export async function deleteMessage(id, scope = 'everyone') {
+    const chatId = uiState.currentChatId;
+    const uid = authState.user?.uid;
+    if (!chatId || !uid || !id) return;
+    const question = scope === 'everyone'
+        ? 'Удалить сообщение у всех участников? Восстановить его будет нельзя.'
+        : 'Удалить сообщение только у вас?';
+    if (!confirm(question)) return;
     try {
-        const ref = doc(db, 'messages', uiState.currentChatId, 'msgs', id);
-        const d = await getDoc(ref);
-        if (!d.exists()) return;
-        const m = d.data();
-        const attachmentPath = typeof m.attachment?.path === 'string' ? m.attachment.path : null;
-        const isOwn = m.senderId === authState.user.uid;
-        const isChannelAdmin = uiState.currentChannel && uiState.currentChannel.isAdmin;
-        if (!isOwn && !isChannelAdmin) {
-            showToast('❌ Нет прав', 'error');
+        const ref = doc(db, 'messages', chatId, 'msgs', id);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        const message = snap.data();
+
+        if (scope === 'me') {
+            await updateDoc(ref, { hiddenFor: arrayUnion(uid) });
+            const area = document.getElementById('messagesArea');
+            const node = area?.querySelector('[data-id="' + CSS.escape(id) + '"]');
+            if (node) { revokeMessageObjectUrls(node); node.remove(); }
+            const cached = await DB.getCachedMessages(chatId).catch(() => []);
+            await DB.setCachedMessages(chatId, (Array.isArray(cached) ? cached : []).filter(item => item.id !== id)).catch(() => {});
+            showToast('Сообщение скрыто только у вас', 'success');
             return;
         }
-        await updateDoc(ref, {
-            text: '🗑 Удалено',
-            deleted: true,
-            media: '',
-            mediaEncrypted: false,
-            attachment: null,
-            keyEnvelope: null,
-            fileName: null,
-            fileSize: null,
-            type: 'text',
-            encrypted: false,
-            cryptoVersion: null,
-            replyTo: null
-        });
+
+        // Remove nested attachment chunks before deleting the parent message:
+        // Firestore does not cascade-delete subcollections.
         let attachmentCleanupFailed = false;
-        if (m.attachment?.transport === 'firestore-c2a-lite-v1') {
-            try {
-                await deleteFirestoreAttachmentChunks(uiState.currentChatId, id);
-            } catch (chunkError) {
-                attachmentCleanupFailed = true;
-                console.warn('[Messages] Attachment chunks could not be deleted:', chunkError);
-            }
+        try {
+            await deleteFirestoreAttachmentChunks(chatId, id);
+        } catch (chunkError) {
+            attachmentCleanupFailed = true;
+            console.warn('[Messages] Attachment chunks could not be deleted:', chunkError);
         }
+        const attachmentPath = typeof message.attachment?.path === 'string' ? message.attachment.path : null;
         if (attachmentPath) {
-            try {
-                await deleteObject(storageRef(storage, attachmentPath));
-            } catch (storageError) {
+            try { await deleteObject(storageRef(storage, attachmentPath)); }
+            catch (storageError) {
                 if (storageError?.code !== 'storage/object-not-found') {
                     attachmentCleanupFailed = true;
-                    console.warn('[Messages] Legacy Storage attachment cleanup failed:', storageError?.code || storageError);
+                    console.warn('[Messages] Storage attachment cleanup failed:', storageError?.code || storageError);
                 }
             }
         }
-        showToast(
-            attachmentCleanupFailed
-                ? 'Сообщение удалено, но не все данные вложения удалось очистить. Проверьте Firestore / Storage Rules.'
-                : 'Сообщение удалено',
-            attachmentCleanupFailed ? 'warning' : 'success',
-            5500
-        );
+        await deleteDoc(ref);
+        const cached = await DB.getCachedMessages(chatId).catch(() => []);
+        await DB.setCachedMessages(chatId, (Array.isArray(cached) ? cached : []).filter(item => item.id !== id)).catch(() => {});
+        showToast(attachmentCleanupFailed
+            ? 'Сообщение удалено. Часть старых файлов не удалось очистить.'
+            : 'Сообщение полностью удалено у всех', attachmentCleanupFailed ? 'warning' : 'success', 4500);
     } catch (error) {
         console.error('[Messages] Не удалось удалить сообщение:', error);
         showToast('Не удалось удалить сообщение' + (error?.code ? ' (' + error.code + ')' : ''), 'error', 4500);
