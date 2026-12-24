@@ -6441,3 +6441,19 @@ button:disabled,
 .chat-context-menu button.chat-context-danger { color: #ff777e; }
 @keyframes chatContextIn { from { opacity: 0; transform: translateY(7px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (hover: hover) and (pointer: fine) { .chat-menu-trigger { opacity: .45; } .chat-item:hover .chat-menu-trigger { opacity: 1; } }
+
+
+/* Iceberg vector icon system — consistent geometry on every OS */
+.ig-icon { display:inline-block; flex:0 0 auto; width:1.35em; height:1.35em; min-width:18px; min-height:18px; overflow:visible; vertical-align:middle; }
+.nav-svg { width:23px; height:23px; }
+.bottom-navigation .nav-icon { display:grid; place-items:center; font-family:inherit; font-size:0; line-height:1; }
+.bottom-navigation .nav-icon-sticker .ig-icon { width:21px; height:21px; min-width:21px; min-height:21px; }
+.bottom-navigation .nav-plus .ig-icon { width:22px; height:22px; min-width:22px; min-height:22px; color:#fff; }
+.chat-icon-btn .ig-icon, .chat-send .ig-icon, .back-btn .ig-icon, .btn-icon .ig-icon { width:21px; height:21px; min-width:21px; min-height:21px; }
+.chat-context-menu button { display:flex; align-items:center; gap:11px; }
+.chat-state-icons { display:inline-flex; align-items:center; gap:4px; }
+.chat-state-icons .ig-icon { width:13px; height:13px; min-width:13px; min-height:13px; }
+.plus-menu-item { display:flex; align-items:center; gap:11px; }
+.profile-avatar-edit { display:grid; place-items:center; }
+.settings-row[data-action="clear-chats"] .ig-icon,
+.settings-row[data-action="clear-messages"] .ig-icon { margin-right:8px; }
