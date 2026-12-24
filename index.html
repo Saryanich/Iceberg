@@ -69,7 +69,7 @@
             </div>
             <div class="profile-avatar-wrap" id="avatarClicker">
                 <div class="profile-avatar" id="profileAvatarBig">U</div>
-                <div class="profile-avatar-edit">📷</div>
+                <div class="profile-avatar-edit"><svg class="ig-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 8h4l2-3h6l2 3h4v12H3Z"/><circle cx="12" cy="14" r="4"/></svg></div>
             </div>
             <input type="file" id="avatarUploadInput" class="file-input-hidden" accept="image/*">
             <div id="avatarCropControls" class="avatar-crop-controls" hidden>
@@ -171,10 +171,10 @@
                     <span class="settings-row-value" id="autoDeleteValue">Выкл</span>
                 </div>
                 <div class="settings-row" data-action="clear-chats">
-                    <span class="settings-row-label" style="color:var(--danger);">🗑 Удалить все чаты</span>
+                    <svg class="ig-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg><span class="settings-row-label" style="color:var(--danger);">Удалить все чаты</span>
                 </div>
                 <div class="settings-row" data-action="clear-messages">
-                    <span class="settings-row-label" style="color:var(--danger);">🧹 Очистить все сообщения</span>
+                    <svg class="ig-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m14 3 7 7M12 5l7 7M3 21l9-9 3 3-9 9H3v-3Z"/><path d="m10 14 3 3"/></svg><span class="settings-row-label" style="color:var(--danger);">Очистить все сообщения</span>
                 </div>
                 <button class="btn btn-secondary fullwidth-btn" id="clearOfflineCacheBtn" type="button">Очистить кэш устройства</button>
                 <p class="settings-row-label" style="font-size:12px;line-height:1.45;margin:8px 0 0;">Удаляются сохранённые на этом устройстве списки чатов, сообщений, групп, каналов и контактов. Данные на сервере не удаляются.</p>
@@ -375,11 +375,11 @@
                 </div>
 
                 <nav class="tabs-container bottom-navigation" aria-label="Основная навигация">
-                    <button class="tab active" type="button" aria-label="Чаты"><span class="nav-icon" aria-hidden="true">💬</span><span>Чаты</span></button>
-                    <button class="tab" type="button" aria-label="Каналы"><span class="nav-icon" aria-hidden="true">📢</span><span>Каналы</span></button>
-                    <button class="tab nav-find-contact" id="plusBtn" type="button" aria-label="Создать или найти" aria-haspopup="menu" aria-expanded="false"><span class="nav-plus" aria-hidden="true">➕</span><span>Создать</span></button>
-                    <button class="tab" type="button" aria-label="Контакты"><span class="nav-icon nav-icon-sticker" aria-hidden="true">👥</span><span>Контакты</span></button>
-                    <button class="tab" id="bottomSettingsBtn" type="button" aria-label="Настройки"><span class="nav-icon nav-icon-sticker" aria-hidden="true">⚙️</span><span>Настройки</span></button>
+                    <button class="tab active" type="button" aria-label="Чаты"><span class="nav-icon" aria-hidden="true"><svg class="ig-icon nav-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3.5 2v-5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 10h8M8 14h5"/></svg></span><span>Чаты</span></button>
+                    <button class="tab" type="button" aria-label="Каналы"><span class="nav-icon" aria-hidden="true"><svg class="ig-icon nav-svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 11v2a2 2 0 0 0 2 2h2l9 4V5l-9 4H5a2 2 0 0 0-2 2Z"/><path d="m7 15 2 5h3l-2-4M19 9l2-2M19 15l2 2"/></svg></span><span>Каналы</span></button>
+                    <button class="tab nav-find-contact" id="plusBtn" type="button" aria-label="Создать или найти" aria-haspopup="menu" aria-expanded="false"><span class="nav-plus" aria-hidden="true"><svg class="ig-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></span><span>Создать</span></button>
+                    <button class="tab" type="button" aria-label="Контакты"><span class="nav-icon nav-icon-sticker" aria-hidden="true"><svg class="ig-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-1.5A5.5 5.5 0 0 1 9 13h0a5.5 5.5 0 0 1 5.5 5.5V20Z"/><path d="M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 4.8V20"/></svg></span><span>Контакты</span></button>
+                    <button class="tab" id="bottomSettingsBtn" type="button" aria-label="Настройки"><span class="nav-icon nav-icon-sticker" aria-hidden="true"><svg class="ig-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1 1.9-1.8 1.8-1.9-1.1a8 8 0 0 1-1.7.7l-.5 2.1h-2.6l-.5-2.1a8 8 0 0 1-1.7-.7l-1.9 1.1-1.8-1.8 1.1-1.9a8 8 0 0 1-.7-1.7L5 12.8v-2.6l2.1-.5a8 8 0 0 1 .7-1.7L6.7 6.1l1.8-1.8 1.9 1.1a8 8 0 0 1 1.7-.7l.5-2.1h2.6l.5 2.1a8 8 0 0 1 1.7.7l1.9-1.1 1.8 1.8-1.1 1.9a8 8 0 0 1 .7 1.7l2.1.5v2.6l-2.1.5a8 8 0 0 1-.8 1.7Z"/></svg></span><span>Настройки</span></button>
                 </nav>
 
                 <div class="tab-content">
@@ -398,15 +398,15 @@
             <!-- ЭКРАН ЧАТА -->
             <div id="chatScreen" class="chat-screen">
                 <div class="chat-header">
-                    <button class="back-btn">←</button>
+                    <button class="back-btn" aria-label="Назад"><svg class="ig-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
                     <div class="chat-avatar" id="chatAvatar">🧊</div>
                     <div class="chat-info">
                         <h3 id="chatName">Выберите чат</h3>
                         <p id="chatStatus" aria-hidden="true"></p>
                     </div>
                     <div class="header-buttons">
-                        <button id="clearChatBtn" class="btn-icon warning" style="display:none;" aria-label="Очистить историю" title="Очистить историю">⌫</button>
-                        <button id="deleteChatBtn" class="btn-icon danger" style="display:none;" aria-label="Удалить чат" title="Удалить чат">×</button>
+                        <button id="clearChatBtn" class="btn-icon warning" style="display:none;" aria-label="Очистить историю" title="Очистить историю"><svg class="ig-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16M7 7l1 14h8l1-14M9 7V4h6v3"/><path d="m10 11 4 4m0-4-4 4"/></svg></button>
+                        <button id="deleteChatBtn" class="btn-icon danger" style="display:none;" aria-label="Удалить чат" title="Удалить чат"><svg class="ig-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                     </div>
                 </div>
 
@@ -420,12 +420,12 @@
                         <span class="reply-preview-close">✕</span>
                     </div>
                     <div class="chat-input-bar">
-                        <button class="chat-icon-btn" id="stickerBtn" aria-label="Стикеры">😀</button>
-                        <button class="chat-icon-btn" id="attachBtn" aria-label="Прикрепить">📎</button>
+                        <button class="chat-icon-btn" id="stickerBtn" aria-label="Стикеры"><svg class="ig-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.2 2 3.5 2 3.5-2 3.5-2M9 9.5h.01M15 9.5h.01"/></svg></button>
+                        <button class="chat-icon-btn" id="attachBtn" aria-label="Прикрепить"><svg class="ig-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m8 12.5 6.8-6.8a3.5 3.5 0 0 1 5 5L10 20.5a5 5 0 0 1-7.1-7.1L13 3.3"/></svg></button>
                         <input type="file" id="chatMediaInput" class="file-input-hidden" accept="*/*">
-                        <button class="chat-icon-btn" id="voiceBtn" aria-label="Голосовое">🎤</button>
+                        <button class="chat-icon-btn" id="voiceBtn" aria-label="Голосовое"><svg class="ig-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/></svg></button>
                         <textarea class="chat-input" id="messageInput" placeholder="Сообщение..." rows="1"></textarea>
-                        <button class="chat-send" id="chatSend" aria-label="Отправить">➤</button>
+                        <button class="chat-send" id="chatSend" aria-label="Отправить"><svg class="ig-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/><path d="M9.7 13.3 21 3"/></svg></button>
                         <div class="sticker-picker" id="stickerPicker"></div>
                     </div>
                 </div>
@@ -436,10 +436,10 @@
 
     <!-- ПЛЮС-МЕНЮ -->
     <div id="plusMenu" class="plus-menu" role="menu" aria-label="Создать или найти">
-        <button class="plus-menu-item" type="button" role="menuitem">🔎 Найти контакт</button>
-        <button class="plus-menu-item" type="button" role="menuitem">📷 Найти по QR-коду</button>
-        <button class="plus-menu-item" type="button" role="menuitem">👥 Создать группу</button>
-        <button class="plus-menu-item" type="button" role="menuitem">📢 Создать канал</button>
+        <button class="plus-menu-item" type="button" role="menuitem"><svg class="ig-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>Найти контакт</button>
+        <button class="plus-menu-item" type="button" role="menuitem"><svg class="ig-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v2M17 20h4M20 18v3"/></svg>Найти по QR-коду</button>
+        <button class="plus-menu-item" type="button" role="menuitem"><svg class="ig-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-1.5A5.5 5.5 0 0 1 9 13h0a5.5 5.5 0 0 1 5.5 5.5V20Z"/><path d="M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 4.8V20"/></svg>Создать группу</button>
+        <button class="plus-menu-item" type="button" role="menuitem"><svg class="ig-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 11v2a2 2 0 0 0 2 2h2l9 4V5l-9 4H5a2 2 0 0 0-2 2Z"/><path d="m7 15 2 5h3l-2-4M19 9l2-2M19 15l2 2"/></svg>Создать канал</button>
     </div>
 
     <!-- СКРИПТЫ -->
