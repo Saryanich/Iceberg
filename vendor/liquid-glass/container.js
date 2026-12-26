@@ -3,7 +3,7 @@ class Container {
   static pageSnapshot = null
   static isCapturing = false
   static waitingForSnapshot = []
-
+ 
   constructor(options = {}) {
     this.width = 0 // Will be set from DOM
     this.height = 0 // Will be set from DOM
