@@ -131,7 +131,7 @@ async function collectRecoverableSedaKeys(chatId, ownerUid) {
     const snapshot = await getDocs(query(
         collection(db, 'messages', chatId, 'msgs'),
         orderBy('timestamp', 'desc'),
-        limit(200)
+        limit(1000)
     ));
     const messageKeys = new Map();
 
