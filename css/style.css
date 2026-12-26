@@ -6645,28 +6645,28 @@ body.new-year-active .new-year-desktop-decor { display: block; }
     top: 0;
     left: 0;
     width: 100%;
-    height: clamp(86px, 10vw, 150px);
+    height: clamp(58px, 6vw, 92px);
     overflow: visible;
-    filter: drop-shadow(0 4px 8px rgba(0,0,0,.5));
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.28));
 }
 .new-year-wire-shadow {
     fill: none;
     stroke: rgba(0,0,0,.45);
-    stroke-width: 8;
+    stroke-width: 5;
     stroke-linecap: round;
 }
 .new-year-wire {
     fill: none;
     stroke: #d6b56b;
-    stroke-width: 3.2;
+    stroke-width: 2.4;
     stroke-linecap: round;
-    filter: drop-shadow(0 0 5px rgba(255,215,130,.75));
+    filter: drop-shadow(0 0 2px rgba(255,215,130,.4));
 }
 .new-year-lights circle {
     transform-box: fill-box;
     transform-origin: center;
-    filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 12px currentColor);
-    animation: newYearBulbGlow 1.5s ease-in-out infinite alternate;
+    filter: drop-shadow(0 0 3px currentColor);
+    animation: none;
 }
 .new-year-lights circle:nth-child(3n) { animation-delay: -.45s; }
 .new-year-lights circle:nth-child(3n + 1) { animation-delay: -.9s; }
@@ -6678,10 +6678,10 @@ body.new-year-active .new-year-desktop-decor { display: block; }
     position: absolute;
     right: clamp(18px, 4vw, 64px);
     bottom: 18px;
-    width: clamp(150px, 17vw, 230px);
-    height: clamp(210px, 25vw, 315px);
-    opacity: 1;
-    filter: drop-shadow(0 12px 22px rgba(0,0,0,.58));
+    width: clamp(130px, 13vw, 190px);
+    height: clamp(190px, 21vw, 270px);
+    opacity: .92;
+    filter: drop-shadow(0 5px 9px rgba(0,0,0,.35));
 }
 .tree-layer {
     position: absolute;
@@ -6692,7 +6692,7 @@ body.new-year-active .new-year-desktop-decor { display: block; }
     border-left: solid transparent;
     border-right: solid transparent;
     border-bottom: solid #167447;
-    filter: drop-shadow(0 4px 5px rgba(0,0,0,.34));
+    filter: none;
 }
 .tree-layer-one {
     top: 34px;
@@ -6732,8 +6732,8 @@ body.new-year-active .new-year-desktop-decor { display: block; }
     color: #ffe27b;
     font-size: 31px;
     line-height: 1;
-    text-shadow: 0 0 8px #fff2b0, 0 0 20px #ffd34d, 0 0 34px #ffb52e;
-    animation: treeStarPulse 1.8s ease-in-out infinite alternate;
+    text-shadow: 0 0 6px rgba(255,226,123,.65);
+    animation: none;
 }
 @keyframes treeStarPulse {
     from { transform: scale(.9); filter: brightness(.9); }
@@ -6746,8 +6746,8 @@ body.new-year-active .new-year-desktop-decor { display: block; }
     height: 11px;
     border-radius: 50%;
     border: 1px solid rgba(255,255,255,.65);
-    box-shadow: 0 0 7px currentColor, 0 0 16px currentColor;
-    animation: treeLightPulse 1.3s ease-in-out infinite alternate;
+    box-shadow: 0 0 4px currentColor;
+    animation: none;
 }
 @keyframes treeLightPulse {
     from { filter: brightness(.72); transform: scale(.88); }
@@ -6768,7 +6768,7 @@ body.new-year-active .new-year-desktop-decor { display: block; }
     left: -3%;
     right: -3%;
     bottom: -2px;
-    height: clamp(44px, 8vh, 100px);
+    height: clamp(24px, 4vh, 48px);
     z-index: 8998;
     pointer-events: none;
     overflow: hidden;
@@ -6780,7 +6780,7 @@ body.new-year-active .new-year-drifts { display: block; }
     content: '';
     position: absolute;
     bottom: -30px;
-    height: 82px;
+    height: 46px;
     border-radius: 50% 50% 0 0;
     background: linear-gradient(180deg,rgba(255,255,255,.94),rgba(220,237,250,.9) 55%,rgba(190,216,237,.78));
     box-shadow: 0 -5px 18px rgba(220,240,255,.22), inset 0 8px 14px rgba(255,255,255,.72);
