@@ -853,6 +853,7 @@ function bindUIEvents() {
     const newYearButton = document.getElementById('newYearToggleBtn');
     const newYearCanvas = document.getElementById('newYearSnow');
     let newYearFrame = 0;
+    let newYearLastDraw = 0;
     let newYearParticles = [];
     let newYearContext = null;
     let newYearWidth = 0;
@@ -872,20 +873,22 @@ function bindUIEvents() {
         newYearContext = newYearCanvas.getContext('2d');
         if (!newYearContext) return;
         newYearContext.setTransform(ratio, 0, 0, ratio, 0, 0);
-        const count = newYearWidth <= 768 ? 76 : 142;
+        const lowMemory = Number(navigator.deviceMemory || 0) > 0 && navigator.deviceMemory <= 4;
+        const lowCpu = Number(navigator.hardwareConcurrency || 0) > 0 && navigator.hardwareConcurrency <= 4;
+        const count = newYearWidth <= 768 ? 18 : (lowMemory || lowCpu ? 28 : 48);
         newYearParticles = Array.from({ length: count }, (_, index) => {
             const depth = Math.random();
             return {
                 x: Math.random() * newYearWidth,
                 y: Math.random() * newYearHeight,
-                radius: 1.5 + depth * 3.2,
-                speed: .45 + depth * 1.25,
-                drift: (Math.random() - .5) * .8,
+                radius: .65 + depth * 1.15,
+                speed: .3 + depth * .75,
+                drift: (Math.random() - .5) * .45,
                 phase: Math.random() * Math.PI * 2,
                 rotation: Math.random() * Math.PI,
-                spin: (Math.random() - .5) * .012,
-                alpha: .42 + depth * .48,
-                arms: index % 5 === 0 ? 8 : 6
+                spin: (Math.random() - .5) * .006,
+                alpha: .32 + depth * .32,
+                arms: index % 8 === 0 ? 6 : 4
             };
         });
         if (newYearReducedMotion) drawNewYearSnow();
@@ -902,7 +905,7 @@ function bindUIEvents() {
         ctx.lineWidth = Math.max(.8, flake.radius * .34);
         ctx.lineCap = 'round';
         ctx.shadowColor = 'rgba(205,232,255,.8)';
-        ctx.shadowBlur = flake.radius > 3.1 ? 8 : 3;
+        ctx.shadowBlur = flake.radius > 1.35 ? 2 : .8;
         const arms = flake.arms;
         for (let i = 0; i < arms; i++) {
             const angle = Math.PI * 2 * i / arms;
@@ -936,26 +939,40 @@ function bindUIEvents() {
         for (const flake of newYearParticles) drawSnowflake(flake);
     }
 
-    function animateNewYearSnow() {
-        if (!document.body.classList.contains('new-year-active')) {
+    function animateNewYearSnow(timestamp = 0) {
+        if (!document.body.classList.contains('new-year-active') || document.hidden) {
             newYearFrame = 0;
+            newYearLastDraw = 0;
             return;
         }
         if (!newYearContext) resizeNewYearSnow();
-        if (!newYearContext) return;
-        newYearContext.clearRect(0, 0, newYearWidth, newYearHeight);
-        for (const flake of newYearParticles) {
-            flake.phase += .012;
-            flake.rotation += flake.spin;
-            flake.x += flake.drift + Math.sin(flake.phase) * .42;
-            flake.y += flake.speed;
-            if (flake.y > newYearHeight + 16) {
-                flake.y = -16;
-                flake.x = Math.random() * newYearWidth;
+        if (!newYearContext) {
+            newYearFrame = 0;
+            return;
+        }
+
+        // Ограничиваем отрисовку 30 FPS: снег не должен конкурировать с интерфейсом и сообщениями.
+        const frameInterval = 1000 / 30;
+        if (!newYearLastDraw || timestamp - newYearLastDraw >= frameInterval) {
+            const delta = newYearLastDraw
+                ? Math.min((timestamp - newYearLastDraw) / frameInterval, 2)
+                : 1;
+            newYearLastDraw = timestamp;
+            newYearContext.clearRect(0, 0, newYearWidth, newYearHeight);
+
+            for (const flake of newYearParticles) {
+                flake.phase += .012 * delta;
+                flake.rotation += flake.spin * delta;
+                flake.x += (flake.drift + Math.sin(flake.phase) * .25) * delta;
+                flake.y += flake.speed * delta;
+                if (flake.y > newYearHeight + 8) {
+                    flake.y = -8;
+                    flake.x = Math.random() * newYearWidth;
+                }
+                if (flake.x < -8) flake.x = newYearWidth + 8;
+                if (flake.x > newYearWidth + 8) flake.x = -8;
+                drawSnowflake(flake);
             }
-            if (flake.x < -16) flake.x = newYearWidth + 16;
-            if (flake.x > newYearWidth + 16) flake.x = -16;
-            drawSnowflake(flake);
         }
         newYearFrame = window.requestAnimationFrame(animateNewYearSnow);
     }
@@ -971,16 +988,32 @@ function bindUIEvents() {
         }
         if (enabled) {
             resizeNewYearSnow();
-            if (!newYearReducedMotion && !newYearFrame) newYearFrame = window.requestAnimationFrame(animateNewYearSnow);
+            newYearLastDraw = 0;
+            if (!newYearReducedMotion && !document.hidden && !newYearFrame) {
+                newYearFrame = window.requestAnimationFrame(animateNewYearSnow);
+            }
         } else {
             if (newYearFrame) window.cancelAnimationFrame(newYearFrame);
             newYearFrame = 0;
+            newYearLastDraw = 0;
             if (newYearContext) newYearContext.clearRect(0, 0, newYearWidth, newYearHeight);
         }
     }
 
     newYearButton?.addEventListener('click', () => {
         setNewYearMode(!document.body.classList.contains('new-year-active'));
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            if (newYearFrame) window.cancelAnimationFrame(newYearFrame);
+            newYearFrame = 0;
+            newYearLastDraw = 0;
+            return;
+        }
+        if (document.body.classList.contains('new-year-active') && !newYearReducedMotion && !newYearFrame) {
+            newYearFrame = window.requestAnimationFrame(animateNewYearSnow);
+        }
     });
     if (!newYearResizeBound) {
         window.addEventListener('resize', () => {
