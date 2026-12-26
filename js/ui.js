@@ -2373,12 +2373,15 @@ function animateLiquidRevealEdge(screen, x, y, radius, reverse = false) {
     activeChatRevealEdge = edge;
 
     const diameter = radius * 2;
+    // WAAPI length properties must include CSS units. Bare numbers are rejected
+    // by browsers for left/top/width/height, which made the glass rim disappear.
+    const px = value => Math.round(value * 100) / 100 + 'px';
     const start = reverse
-        ? { left: x - radius, top: y - radius, width: diameter, height: diameter, opacity: .82, filter: 'blur(0px) brightness(1)' }
-        : { left: x, top: y, width: 0, height: 0, opacity: .96, filter: 'blur(1.5px) brightness(1.35)' };
+        ? { left: px(x - radius), top: px(y - radius), width: px(diameter), height: px(diameter), opacity: .82, filter: 'blur(0px) brightness(1)' }
+        : { left: px(x), top: px(y), width: '0px', height: '0px', opacity: .96, filter: 'blur(1.5px) brightness(1.35)' };
     const finish = reverse
-        ? { left: x, top: y, width: 0, height: 0, opacity: 0, filter: 'blur(2px) brightness(1.2)' }
-        : { left: x - radius, top: y - radius, width: diameter, height: diameter, opacity: 0, filter: 'blur(0px) brightness(1)' };
+        ? { left: px(x), top: px(y), width: '0px', height: '0px', opacity: 0, filter: 'blur(2px) brightness(1.2)' }
+        : { left: px(x - radius), top: px(y - radius), width: px(diameter), height: px(diameter), opacity: 0, filter: 'blur(0px) brightness(1)' };
 
     const animation = edge.animate([start, finish], {
         duration: reverse ? 620 : 760,
