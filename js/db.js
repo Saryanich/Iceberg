@@ -290,6 +290,15 @@ export async function getDeviceIdentity(deviceId) {
     return await cacheGet(STORES.identityKeys, deviceId);
 }
 
+export async function getAllDeviceIdentities(uid) {
+    const entries = await tx(STORES.identityKeys, 'readonly', store => store.getAll());
+    return (entries || []).filter(entry => entry && (!uid || entry.uid === uid));
+}
+
+export async function getAllChatKeys() {
+    return await tx(STORES.chatKeys, 'readonly', store => store.getAll());
+}
+
 export async function deleteDeviceIdentity(deviceId) {
     return await cacheDelete(STORES.identityKeys, deviceId);
 }
