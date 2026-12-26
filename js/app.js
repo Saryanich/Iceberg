@@ -1055,7 +1055,7 @@ function bindUIEvents() {
         openScanner(async payload => {
             const result = await restoreSedaRecoveryQr(authState.user?.uid, payload);
             document.getElementById('sedaRecoveryStatus').textContent =
-                `Восстановлено ключей устройств: ${result.restoredIdentities}; ключей чатов: ${result.restoredChatKeys}.`;
+                `Восстановлено ключей устройств: ${result.restoredIdentities}; общих ключей чатов: ${result.restoredChatKeys}; ключей сообщений: ${result.restoredMessageKeys || 0}.`;
             showToast('Ключи SEDA восстановлены. Перезагрузите чат для расшифровки истории.', 'success', 6000);
         });
     });
@@ -1080,7 +1080,7 @@ function bindUIEvents() {
             document.getElementById('scannerModal')?.classList.remove('active');
             const result = await restoreSedaRecoveryQr(authState.user?.uid, payload);
             if (status) status.textContent =
-                `Восстановлено ключей устройств: ${result.restoredIdentities}; ключей чатов: ${result.restoredChatKeys}.`;
+                `Восстановлено ключей устройств: ${result.restoredIdentities}; общих ключей чатов: ${result.restoredChatKeys}; ключей сообщений: ${result.restoredMessageKeys || 0}.`;
             showToast('Ключи SEDA восстановлены. Перезагрузите чат для расшифровки истории.', 'success', 6000);
         } catch (error) {
             if (status) status.textContent = error?.message || 'Не удалось прочитать QR-изображение.';
@@ -1099,7 +1099,7 @@ function bindUIEvents() {
         try {
             const result = await restoreSedaRecoveryQr(authState.user?.uid, payload);
             document.getElementById('sedaRecoveryStatus').textContent =
-                `Восстановлено ключей устройств: ${result.restoredIdentities}; ключей чатов: ${result.restoredChatKeys}.`;
+                `Восстановлено ключей устройств: ${result.restoredIdentities}; общих ключей чатов: ${result.restoredChatKeys}; ключей сообщений: ${result.restoredMessageKeys || 0}.`;
             showToast('Ключи SEDA восстановлены. Перезагрузите чат для расшифровки истории.', 'success', 6000);
         } catch (error) {
             document.getElementById('sedaRecoveryStatus').textContent = error?.message || 'Не удалось восстановить ключи.';
