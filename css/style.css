@@ -6988,3 +6988,84 @@ body.theme-aurora {
     text-underline-offset: 3px;
     cursor: pointer;
 }
+
+
+/* Visible liquid-glass edge during the circular chat reveal. */
+.ice-glass-reveal-edge {
+    border: 1px solid rgba(244, 252, 255, .76);
+    background:
+        conic-gradient(
+            from 8deg,
+            rgba(255,255,255,.16) 0deg,
+            rgba(210,242,255,.48) 56deg,
+            rgba(255,255,255,.98) 92deg,
+            rgba(147,213,255,.54) 126deg,
+            rgba(255,255,255,.14) 190deg,
+            rgba(255,255,255,.88) 258deg,
+            rgba(174,227,255,.38) 318deg,
+            rgba(255,255,255,.16) 360deg
+        );
+    -webkit-mask-image: radial-gradient(circle, transparent calc(100% - 9px), #000 calc(100% - 3px));
+    mask-image: radial-gradient(circle, transparent calc(100% - 9px), #000 calc(100% - 3px));
+    box-shadow:
+        0 0 8px 2px rgba(203,238,255,.48),
+        0 0 22px 4px rgba(104,185,255,.32),
+        0 0 56px 10px rgba(104,185,255,.14),
+        inset 0 0 12px rgba(255,255,255,.66);
+    -webkit-backdrop-filter: blur(4px) saturate(190%);
+    backdrop-filter: blur(4px) saturate(190%);
+    mix-blend-mode: screen;
+}
+.seda-recovery-banner {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    margin: 10px auto 16px;
+    padding: 13px 15px;
+    width: min(560px, calc(100% - 24px));
+    box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+    border-radius: 17px;
+    background: color-mix(in srgb, var(--bg-surface) 86%, transparent);
+    color: var(--text-primary);
+    box-shadow: 0 10px 28px rgba(0,0,0,.18), inset 0 1px rgba(255,255,255,.08);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    backdrop-filter: blur(18px) saturate(145%);
+}
+.seda-recovery-banner p,
+.seda-recovery-event-description {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.45;
+}
+.seda-recovery-banner-action,
+.seda-recovery-event-action {
+    min-height: 34px;
+    padding: 7px 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--accent) 16%, var(--bg-secondary));
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+}
+.seda-recovery-banner-action:disabled,
+.seda-recovery-event-action:disabled { opacity: .58; cursor: default; }
+.seda-recovery-event {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    max-width: min(88%, 460px);
+    padding: 12px 14px;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+    background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+    color: var(--text-primary);
+}
+.seda-recovery-event strong { font-size: 13px; line-height: 1.3; }
