@@ -2324,61 +2324,130 @@ function renderChatHeader() {
     }
 }
 
+function getChatRevealGeometry(screen) {
+    const rect = screen.getBoundingClientRect();
+    const rawX = lastChatLaunchOrigin ? lastChatLaunchOrigin.x - rect.left : rect.width / 2;
+    const rawY = lastChatLaunchOrigin ? lastChatLaunchOrigin.y - rect.top : rect.height / 2;
+    const x = Math.max(0, Math.min(rect.width, rawX));
+    const y = Math.max(0, Math.min(rect.height, rawY));
+    const radius = Math.ceil(Math.hypot(
+        Math.max(x, rect.width - x),
+        Math.max(y, rect.height - y)
+    ) * 1.18 + 24);
+    return { x, y, radius };
+}
+
+function cancelChatRevealAnimation() {
+    if (!activeChatRevealAnimation) return;
+    activeChatRevealAnimation.onfinish = null;
+    activeChatRevealAnimation.cancel();
+    activeChatRevealAnimation = null;
+}
+
+function clearChatRevealStyles(screen) {
+    screen.style.removeProperty('clip-path');
+    screen.style.removeProperty('border-radius');
+    screen.style.removeProperty('transition');
+    screen.style.removeProperty('transform');
+}
+
 function moveToChatOnMobile() {
-    if (window.innerWidth <= 768 && window.matchMedia('(orientation:portrait)').matches) {
-        const sidebar = document.getElementById('sidebar');
-        const screen = document.getElementById('chatScreen');
-        sidebar?.classList.add('hide-on-mobile');
-        if (!screen) return;
+    const mobilePortrait = window.innerWidth <= 768
+        && window.matchMedia('(orientation:portrait)').matches;
+    if (!mobilePortrait) return;
 
-        chatCloseSequence++;
-        screen.classList.remove('ice-chat-closing', 'ice-chat-opening');
-        const x = lastChatLaunchOrigin?.x ?? window.innerWidth / 2;
-        const y = lastChatLaunchOrigin?.y ?? window.innerHeight / 2;
-        screen.style.setProperty('--ice-origin-x', Math.round(x) + 'px');
-        screen.style.setProperty('--ice-origin-y', Math.round(y) + 'px');
-        lastChatLaunchOrigin = null;
+    const sidebar = document.getElementById('sidebar');
+    const screen = document.getElementById('chatScreen');
+    if (!screen) return;
 
-        // Disable the old off-canvas slide before revealing the chat.
-        screen.style.setProperty('transition', 'none', 'important');
-        screen.style.setProperty('transform', 'none', 'important');
-        screen.classList.add('show-on-mobile');
-        void screen.offsetWidth;
-        screen.classList.add('ice-chat-opening');
-        requestAnimationFrame(() => {
-            if (screen.classList.contains('show-on-mobile')) {
-                screen.classList.add('ice-chat-opening');
-            }
-        });
-        setTimeout(() => {
-            screen.classList.remove('ice-chat-opening');
-            screen.style.removeProperty('transition');
-            screen.style.removeProperty('transform');
-        }, 820);
+    chatCloseSequence++;
+    cancelChatRevealAnimation();
+    screen.classList.remove('ice-chat-closing', 'ice-chat-opening');
+    const { x, y, radius } = getChatRevealGeometry(screen);
+
+    screen.style.setProperty('--ice-origin-x', Math.round(x) + 'px');
+    screen.style.setProperty('--ice-origin-y', Math.round(y) + 'px');
+    screen.style.setProperty('transition', 'none', 'important');
+    screen.style.setProperty('transform', 'none', 'important');
+    screen.style.setProperty('clip-path', `circle(0px at ${x}px ${y}px)`);
+    screen.style.setProperty('border-radius', '26px');
+    sidebar?.classList.add('hide-on-mobile');
+    screen.classList.add('show-on-mobile');
+    lastChatLaunchOrigin = null;
+    void screen.offsetWidth;
+
+    if (typeof screen.animate !== 'function') {
+        clearChatRevealStyles(screen);
+        return;
     }
+
+    const animation = screen.animate([
+        { clipPath: `circle(0px at ${x}px ${y}px)`, borderRadius: '26px' },
+        { clipPath: `circle(${radius}px at ${x}px ${y}px)`, borderRadius: '0px' }
+    ], {
+        duration: 760,
+        easing: 'cubic-bezier(.22, 1, .36, 1)',
+        fill: 'forwards'
+    });
+
+    activeChatRevealAnimation = animation;
+    animation.onfinish = () => {
+        if (activeChatRevealAnimation !== animation) return;
+        activeChatRevealAnimation = null;
+        if (screen.classList.contains('show-on-mobile')) clearChatRevealStyles(screen);
+    };
 }
 
 export function closeChat() {
-    const mobilePortrait = window.innerWidth <= 768 && window.matchMedia('(orientation:portrait)').matches;
+    const mobilePortrait = window.innerWidth <= 768
+        && window.matchMedia('(orientation:portrait)').matches;
     const screen = document.getElementById('chatScreen');
     let closeSequence = 0;
+
     if (mobilePortrait) {
         document.getElementById('sidebar')?.classList.remove('hide-on-mobile');
         if (screen) {
             closeSequence = ++chatCloseSequence;
+            cancelChatRevealAnimation();
             screen.classList.remove('ice-chat-opening', 'ice-chat-closing');
+
+            const storedX = Number.parseFloat(screen.style.getPropertyValue('--ice-origin-x'));
+            const storedY = Number.parseFloat(screen.style.getPropertyValue('--ice-origin-y'));
+            const rect = screen.getBoundingClientRect();
+            const x = Number.isFinite(storedX) ? storedX : rect.width / 2;
+            const y = Number.isFinite(storedY) ? storedY : rect.height / 2;
+            const radius = Math.ceil(Math.hypot(
+                Math.max(x, rect.width - x),
+                Math.max(y, rect.height - y)
+            ) * 1.18 + 24);
+
+            screen.style.setProperty('transition', 'none', 'important');
+            screen.style.setProperty('transform', 'none', 'important');
+            screen.style.setProperty('clip-path', `circle(${radius}px at ${x}px ${y}px)`);
+            screen.style.setProperty('border-radius', '0px');
+            screen.classList.add('show-on-mobile');
             void screen.offsetWidth;
-            screen.classList.add('ice-chat-closing');
-            screen.classList.remove('show-on-mobile');
-            const finishClose = event => {
-                if (event.target !== screen) return;
-                screen.classList.remove('ice-chat-closing');
-                screen.removeEventListener('animationend', finishClose);
-            };
-            screen.addEventListener('animationend', finishClose);
-            setTimeout(() => {
-                if (closeSequence === chatCloseSequence) screen.classList.remove('ice-chat-closing');
-            }, 740);
+
+            if (typeof screen.animate === 'function') {
+                const animation = screen.animate([
+                    { clipPath: `circle(${radius}px at ${x}px ${y}px)`, borderRadius: '0px' },
+                    { clipPath: `circle(0px at ${x}px ${y}px)`, borderRadius: '26px' }
+                ], {
+                    duration: 620,
+                    easing: 'cubic-bezier(.4, 0, .2, 1)',
+                    fill: 'forwards'
+                });
+                activeChatRevealAnimation = animation;
+                animation.onfinish = () => {
+                    if (activeChatRevealAnimation !== animation || closeSequence !== chatCloseSequence) return;
+                    activeChatRevealAnimation = null;
+                    screen.classList.remove('show-on-mobile', 'ice-chat-opening', 'ice-chat-closing');
+                    clearChatRevealStyles(screen);
+                };
+            } else {
+                screen.classList.remove('show-on-mobile');
+                clearChatRevealStyles(screen);
+            }
         }
     }
 
@@ -5023,6 +5092,7 @@ export function switchTab(tab) {
 // Remember the tapped rounded row so the chat can expand from that exact point.
 let lastChatLaunchOrigin = null;
 let chatCloseSequence = 0;
+let activeChatRevealAnimation = null;
 document.addEventListener('pointerdown', event => {
     const row = event.target.closest?.('.chat-item, .group-item, .channel-item');
     if (!row) return;
