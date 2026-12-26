@@ -6917,7 +6917,7 @@ body.theme-aurora {
     -webkit-backdrop-filter: blur(2px) saturate(170%);
     backdrop-filter: blur(2px) saturate(170%);
     mix-blend-mode: screen;
-    will-change: left, top, width, height, opacity, filter;
+    will-change: transform, opacity;
 }
 
 
