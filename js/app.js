@@ -984,7 +984,7 @@ function bindUIEvents() {
                 correctLevel: QRCode.CorrectLevel.H
             });
             if (qrWrap) qrWrap.hidden = false;
-            if (status) status.textContent = `Резервная копия обновлена: устройств — ${result.identityCount}, чатов с ключами — ${result.chatKeyCount}. Сохраните QR в почте или другом безопасном месте.`;
+            if (status) status.textContent = `Резервная копия обновлена: устройств — ${result.identityCount}, чатов с ключами — ${result.chatKeyCount}. Сам QR KEY постоянный и не меняется при следующих обновлениях. Сохраните его в безопасном месте.`;
             showToast('Зашифрованная копия SEDA создана.', 'success', 4500);
         } catch (error) {
             if (status) status.textContent = error?.message || 'Не удалось создать резервную копию SEDA.';
