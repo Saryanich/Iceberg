@@ -7035,6 +7035,36 @@ body.theme-aurora {
     -webkit-backdrop-filter: blur(18px) saturate(145%);
     backdrop-filter: blur(18px) saturate(145%);
 }
+.seda-recovery-banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    width: 100%;
+    margin-top: 3px;
+}
+.seda-recovery-banner-actions .seda-recovery-banner-action {
+    flex: 1 1 145px;
+    min-width: 0;
+    white-space: normal;
+    line-height: 1.3;
+}
+.seda-recovery-banner-actions .seda-recovery-new-chat-action {
+    border-color: color-mix(in srgb, var(--accent) 25%, var(--border));
+    background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+}
+.seda-recovery-section-highlight {
+    animation: sedaRecoverySectionPulse 1.35s ease-out;
+}
+@keyframes sedaRecoverySectionPulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 38%, transparent); }
+    55% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 12%, transparent); }
+    100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (max-width: 520px) {
+    .seda-recovery-banner-actions { flex-direction: column; }
+    .seda-recovery-banner-actions .seda-recovery-banner-action { width: 100%; }
+}
+
 .seda-recovery-banner p,
 .seda-recovery-event-description {
     margin: 0;
