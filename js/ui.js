@@ -9,7 +9,7 @@ import {
     generateECDHKeyPair, exportPublicKey, importPublicKey,
     exportPrivateKey, deriveSharedKey, aesEncrypt, aesDecrypt
 } from './crypto.js';
-
+ 
 import * as DB from './db.js';
 import {
     encryptOfflineText, createOfflineMessageKey, encodeOfflineKeyEnvelope,
