@@ -8,7 +8,7 @@
   padding: 10px;
   box-sizing: border-box;
 }
-
+ 
 .glass-container-circle {
   aspect-ratio: 1 / 1; /* Force perfect square ratio */
   flex-shrink: 0;
