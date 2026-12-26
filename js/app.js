@@ -1157,6 +1157,38 @@ function bindUIEvents() {
         });
     });
 
+    document.getElementById('selectSedaRecoveryQrFileBtn')?.addEventListener('click', () => {
+        document.getElementById('sedaRecoveryQrFile')?.click();
+    });
+
+    document.getElementById('sedaRecoveryQrFile')?.addEventListener('change', async event => {
+        const input = event.currentTarget;
+        const file = input?.files?.[0];
+        if (!file) return;
+        const status = document.getElementById('sedaRecoveryStatus');
+        let scanner = null;
+        try {
+            if (typeof Html5Qrcode === 'undefined') throw new Error('QR-декодер не загрузился. Обновите страницу.');
+            document.getElementById('scannerModal')?.classList.add('active');
+            scanner = new Html5Qrcode('qr-reader');
+            const payload = await scanner.scanFile(file, true);
+            await scanner.clear();
+            scanner = null;
+            document.getElementById('scannerModal')?.classList.remove('active');
+            const result = await restoreSedaRecoveryQr(authState.user?.uid, payload);
+            if (status) status.textContent =
+                `Восстановлено ключей устройств: ${result.restoredIdentities}; ключей чатов: ${result.restoredChatKeys}.`;
+            showToast('Ключи SEDA восстановлены. Перезагрузите чат для расшифровки истории.', 'success', 6000);
+        } catch (error) {
+            if (status) status.textContent = error?.message || 'Не удалось прочитать QR-изображение.';
+            showToast(error?.message || 'Не удалось восстановить ключи SEDA из изображения.', 'error', 6000);
+        } finally {
+            if (scanner) await scanner.clear().catch(() => {});
+            document.getElementById('scannerModal')?.classList.remove('active');
+            if (input) input.value = '';
+        }
+    });
+
     document.getElementById('pasteSedaRecoveryQrBtn')?.addEventListener('click', async () => {
         const payload = document.getElementById('sedaRecoveryPayloadInput')?.value || '';
         try {
