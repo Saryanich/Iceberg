@@ -2904,6 +2904,12 @@ export function closeChat() {
 function closeCurrentSubscriptions() {
     if (uiState.messagesUnsub) { try { uiState.messagesUnsub(); } catch {} uiState.messagesUnsub = null; }
     if (uiState.chatMetaUnsub) { try { uiState.chatMetaUnsub(); } catch {} uiState.chatMetaUnsub = null; }
+    const area = document.getElementById('messagesArea');
+    const host = area?.parentElement;
+    const recoveryBanner = host
+        ? Array.from(host.children).find(child => child.classList?.contains('seda-recovery-banner'))
+        : null;
+    recoveryBanner?.remove();
 }
 
 // Полная отписка используется только при выходе/смене аккаунта, не при переключении чатов.
@@ -3656,7 +3662,7 @@ function openSedaRecoverySettings() {
 function updateSedaRecoveryBanner(area, chatId) {
     if (!area || uiState.currentChatId !== chatId) return;
     const host = area.parentElement || area;
-    let banner = host.querySelector(':scope > .seda-recovery-banner');
+    let banner = Array.from(host.children).find(child => child.classList?.contains('seda-recovery-banner')) || null;
     const hasUnavailableMessages = !!area.querySelector('.message-bubble[data-seda-unavailable="true"]');
     const isDirectChat = !!uiState.currentChat?.uid && !uiState.currentGroup && !uiState.currentChannel;
 
