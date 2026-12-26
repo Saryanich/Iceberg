@@ -2338,13 +2338,23 @@ function moveToChatOnMobile() {
         screen.style.setProperty('--ice-origin-x', Math.round(x) + 'px');
         screen.style.setProperty('--ice-origin-y', Math.round(y) + 'px');
         lastChatLaunchOrigin = null;
+
+        // Disable the old off-canvas slide before revealing the chat.
+        screen.style.setProperty('transition', 'none', 'important');
+        screen.style.setProperty('transform', 'none', 'important');
         screen.classList.add('show-on-mobile');
         void screen.offsetWidth;
+        screen.classList.add('ice-chat-opening');
         requestAnimationFrame(() => {
-            if (!screen.classList.contains('show-on-mobile')) return;
-            screen.classList.add('ice-chat-opening');
-            setTimeout(() => screen.classList.remove('ice-chat-opening'), 820);
+            if (screen.classList.contains('show-on-mobile')) {
+                screen.classList.add('ice-chat-opening');
+            }
         });
+        setTimeout(() => {
+            screen.classList.remove('ice-chat-opening');
+            screen.style.removeProperty('transition');
+            screen.style.removeProperty('transform');
+        }, 820);
     }
 }
 
