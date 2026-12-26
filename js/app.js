@@ -16,6 +16,9 @@ import {
 
 import * as DB from './db.js';
 import { registerOfflineDevice, prefetchOfflineDeviceKeys } from './offline-keys.js';
+import {
+    createSedaRecoveryQr, restoreSedaRecoveryQr, updateSedaRecoveryBackupIfConfigured
+} from './seda-recovery.js';
 
 import {
     uiState,
@@ -274,6 +277,7 @@ async function bootMessenger(user, userData) {
         // SEDA identity is local-first; a temporary registration failure must not
         // block normal login after the profile has been verified.
         await softBootStep('registerOfflineDevice', () => registerOfflineDevice(user.uid), 8000);
+        await softBootStep('sedaRecoveryBackup', () => updateSedaRecoveryBackupIfConfigured(user.uid), 5000);
 
         // Lists load independently: a stalled cache or one failed query must not
         // keep the already verified account on the loading screen.
@@ -1066,6 +1070,106 @@ function bindUIEvents() {
         }
     });
 
+    document.getElementById('createSedaRecoveryQrBtn')?.addEventListener('click', async () => {
+        const button = document.getElementById('createSedaRecoveryQrBtn');
+        const status = document.getElementById('sedaRecoveryStatus');
+        try {
+            if (button) { button.disabled = true; button.textContent = 'Создание копии…'; }
+            const uid = authState.user?.uid;
+            if (!uid) throw new Error('Сначала войдите в Global ID.');
+            const result = await createSedaRecoveryQr(uid);
+            const qrWrap = document.getElementById('sedaRecoveryQrWrap');
+            const qrElement = document.getElementById('sedaRecoveryQr');
+            const payloadField = document.getElementById('sedaRecoveryPayload');
+            if (!qrElement || typeof QRCode === 'undefined') throw new Error('Генератор QR не загрузился. Обновите страницу и повторите.');
+            qrElement.innerHTML = '';
+            new QRCode(qrElement, {
+                text: result.payload,
+                width: 240,
+                height: 240,
+                colorDark: '#071a12',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.H
+            });
+            if (payloadField) payloadField.value = result.payload;
+            if (qrWrap) qrWrap.hidden = false;
+            if (status) status.textContent = `Резервная копия обновлена: устройств — ${result.identityCount}, чатов с ключами — ${result.chatKeyCount}. Сохраните QR в почте или другом безопасном месте.`;
+            showToast('Зашифрованная копия SEDA создана.', 'success', 4500);
+        } catch (error) {
+            if (status) status.textContent = error?.message || 'Не удалось создать резервную копию SEDA.';
+            showToast(error?.message || 'Не удалось создать QR SEDA.', 'error', 6500);
+        } finally {
+            if (button) { button.disabled = false; button.textContent = 'Создать QR восстановления'; }
+        }
+    });
+
+    document.getElementById('shareSedaRecoveryQrBtn')?.addEventListener('click', async () => {
+        const qrElement = document.getElementById('sedaRecoveryQr');
+        const canvas = qrElement?.querySelector('canvas');
+        const image = qrElement?.querySelector('img');
+        const status = document.getElementById('sedaRecoveryStatus');
+        try {
+            let blob = null;
+            if (canvas) {
+                blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+            } else if (image?.src) {
+                const response = await fetch(image.src);
+                if (response.ok) blob = await response.blob();
+            }
+            if (!blob) throw new Error('Изображение QR не готово. Сначала создайте QR.');
+            const file = new File([blob], 'IT-Global-SEDA-Recovery.png', { type: 'image/png' });
+            if (navigator.share && navigator.canShare?.({ files: [file] })) {
+                await navigator.share({
+                    files: [file],
+                    title: 'Восстановление ключей SEDA',
+                    text: 'Резервный QR-код ключей SEDA IT Global. Храните его в личной почте и не пересылайте другим людям.'
+                });
+                if (status) status.textContent = 'Открылось системное меню отправки. Выберите свою почту и отправьте QR себе.';
+                return;
+            }
+
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'IT-Global-SEDA-Recovery.png';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 30000);
+            const email = encodeURIComponent(authState.user?.email || '');
+            const subject = encodeURIComponent('Резервный QR-код восстановления SEDA — IT Global');
+            const body = encodeURIComponent('Прикрепите к этому письму скачанный файл IT-Global-SEDA-Recovery.png. Не пересылайте QR другим людям: он позволяет восстановить ключи расшифровки ваших сообщений.');
+            window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
+            if (status) status.textContent = 'QR скачан. Прикрепите файл к открытому письму и отправьте его на свою почту.';
+        } catch (error) {
+            if (error?.name === 'AbortError') return;
+            if (status) status.textContent = error?.message || 'Не удалось поделиться QR-кодом.';
+            showToast(error?.message || 'Не удалось отправить QR.', 'error', 5000);
+        }
+    });
+
+    document.getElementById('scanSedaRecoveryQrBtn')?.addEventListener('click', () => {
+        openScanner(async payload => {
+            const result = await restoreSedaRecoveryQr(authState.user?.uid, payload);
+            document.getElementById('sedaRecoveryStatus').textContent =
+                `Восстановлено ключей устройств: ${result.restoredIdentities}; ключей чатов: ${result.restoredChatKeys}.`;
+            showToast('Ключи SEDA восстановлены. Перезагрузите чат для расшифровки истории.', 'success', 6000);
+        });
+    });
+
+    document.getElementById('pasteSedaRecoveryQrBtn')?.addEventListener('click', async () => {
+        const payload = document.getElementById('sedaRecoveryPayloadInput')?.value || '';
+        try {
+            const result = await restoreSedaRecoveryQr(authState.user?.uid, payload);
+            document.getElementById('sedaRecoveryStatus').textContent =
+                `Восстановлено ключей устройств: ${result.restoredIdentities}; ключей чатов: ${result.restoredChatKeys}.`;
+            showToast('Ключи SEDA восстановлены. Перезагрузите чат для расшифровки истории.', 'success', 6000);
+        } catch (error) {
+            document.getElementById('sedaRecoveryStatus').textContent = error?.message || 'Не удалось восстановить ключи.';
+            showToast(error?.message || 'Не удалось восстановить ключи SEDA.', 'error', 6000);
+        }
+    });
+
     document.getElementById('clearOfflineCacheBtn')?.addEventListener('click', async () => {
         const button = document.getElementById('clearOfflineCacheBtn');
         if (!confirm('Удалить загруженные на это устройство чаты, сообщения, группы, каналы и контакты? Данные на сервере останутся без изменений.')) return;
@@ -1423,7 +1527,7 @@ function showSearchModal() {
     document.getElementById('plusMenu').classList.remove('show');
 }
 
-function openScanner() {
+function openScanner(onResult = null) {
     document.getElementById('scannerModal').classList.add('active');
     document.getElementById('plusMenu').classList.remove('show');
     if (typeof Html5Qrcode === 'undefined') {
@@ -1435,16 +1539,28 @@ function openScanner() {
         h.start(
             { facingMode: 'environment' },
             { fps: 10, qrbox: { width: 250, height: 250 } },
-            (text) => {
+            async (text) => {
                 h.stop().catch(() => {});
                 document.getElementById('scannerModal').classList.remove('active');
+                if (typeof onResult === 'function') {
+                    try {
+                        await onResult(String(text || '').trim());
+                    } catch (error) {
+                        showToast(error?.message || 'Не удалось обработать QR-код', 'error', 6000);
+                    }
+                    return;
+                }
                 document.getElementById('searchGlobalIdInput').value = text.replace('Global ID: ', '');
                 searchByGlobalId();
             },
             () => {}
-        ).catch(e => console.warn('[QR]', e));
+        ).catch(e => {
+            console.warn('[QR]', e);
+            showToast('Не удалось запустить камеру. Проверьте разрешение на использование камеры.', 'error');
+        });
     } catch (e) {
         console.warn('[QR]', e);
+        showToast('QR-сканер недоступен на этом устройстве.', 'error');
     }
 }
 
