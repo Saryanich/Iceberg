@@ -280,6 +280,17 @@ export async function decryptOfflineMessage(chatId, messageId, payload, uid) {
     const parsed = parseOfflineEnvelope(payload);
     if (!parsed || !uid) return null;
 
+    // A conversation partner may have securely re-wrapped this message's unique
+    // key for the current device. Check that local recovery cache before the
+    // original device envelopes, which may target only the user's lost device.
+    const recoveredKey = await DB.getRecoveredMessageKey(chatId, messageId, uid).catch(() => null);
+    if (recoveredKey?.startsWith('SEDAKEY:')) {
+        const text = parsed.ciphertext
+            ? await sedaUltraDecrypt(parsed.ciphertext, recoveredKey).catch(() => null)
+            : null;
+        if (!parsed.ciphertext || text !== null) return { messageKey: recoveredKey, text };
+    }
+
     // A recovered account can have more than one trusted device identity.
     // Try every envelope addressed to this account, not only the current browser ID.
     const targets = parsed.envelopes.filter(item =>
