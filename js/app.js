@@ -190,11 +190,15 @@ function showAuthScreen() {
     document.getElementById('messengerApp').style.display = 'none';
 }
 
-function maybeShowSedaRecoveryWelcome() {
+async function maybeShowSedaRecoveryWelcome() {
     const uid = authState.user?.uid;
     const modal = document.getElementById('sedaRecoveryWelcomeModal');
-    if (!uid || !modal || hasLocalSedaRecoveryKey(uid)) return;
-    modal.classList.add('active');
+    if (!uid || !modal) return;
+    const backupReady = await hasLocalSedaRecoveryKey(uid).catch(error => {
+        console.warn('[SEDA recovery] Backup status check failed:', error?.code || error);
+        return false;
+    });
+    if (!backupReady && authState.user?.uid === uid) modal.classList.add('active');
 }
 
 function showMessengerScreen() {
