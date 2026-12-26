@@ -2333,15 +2333,27 @@ function getChatRevealGeometry(screen) {
     const radius = Math.ceil(Math.hypot(
         Math.max(x, rect.width - x),
         Math.max(y, rect.height - y)
-    ) * 1.18 + 24);
+    ) * 1.22 + 36);
     return { x, y, radius };
 }
 
+function clearLiquidRevealEdge() {
+    if (activeChatRevealEdgeAnimation) {
+        activeChatRevealEdgeAnimation.onfinish = null;
+        activeChatRevealEdgeAnimation.cancel();
+    }
+    activeChatRevealEdgeAnimation = null;
+    activeChatRevealEdge?.remove();
+    activeChatRevealEdge = null;
+}
+
 function cancelChatRevealAnimation() {
-    if (!activeChatRevealAnimation) return;
-    activeChatRevealAnimation.onfinish = null;
-    activeChatRevealAnimation.cancel();
-    activeChatRevealAnimation = null;
+    if (activeChatRevealAnimation) {
+        activeChatRevealAnimation.onfinish = null;
+        activeChatRevealAnimation.cancel();
+        activeChatRevealAnimation = null;
+    }
+    clearLiquidRevealEdge();
 }
 
 function clearChatRevealStyles(screen) {
@@ -2349,6 +2361,32 @@ function clearChatRevealStyles(screen) {
     screen.style.removeProperty('border-radius');
     screen.style.removeProperty('transition');
     screen.style.removeProperty('transform');
+}
+
+function animateLiquidRevealEdge(screen, x, y, radius, reverse = false) {
+    if (typeof screen.animate !== 'function') return null;
+
+    const edge = document.createElement('div');
+    edge.className = 'ice-glass-reveal-edge';
+    edge.setAttribute('aria-hidden', 'true');
+    screen.appendChild(edge);
+    activeChatRevealEdge = edge;
+
+    const diameter = radius * 2;
+    const start = reverse
+        ? { left: x - radius, top: y - radius, width: diameter, height: diameter, opacity: .82, filter: 'blur(0px) brightness(1)' }
+        : { left: x, top: y, width: 0, height: 0, opacity: .96, filter: 'blur(1.5px) brightness(1.35)' };
+    const finish = reverse
+        ? { left: x, top: y, width: 0, height: 0, opacity: 0, filter: 'blur(2px) brightness(1.2)' }
+        : { left: x - radius, top: y - radius, width: diameter, height: diameter, opacity: 0, filter: 'blur(0px) brightness(1)' };
+
+    const animation = edge.animate([start, finish], {
+        duration: reverse ? 620 : 760,
+        easing: reverse ? 'cubic-bezier(.4, 0, .2, 1)' : 'cubic-bezier(.22, 1, .36, 1)',
+        fill: 'forwards'
+    });
+    activeChatRevealEdgeAnimation = animation;
+    return animation;
 }
 
 function moveToChatOnMobile() {
@@ -2364,9 +2402,8 @@ function moveToChatOnMobile() {
     cancelChatRevealAnimation();
     screen.classList.remove('ice-chat-closing', 'ice-chat-opening');
 
-    // Reset the hidden off-canvas transform BEFORE measuring the reveal origin.
-    // Otherwise getBoundingClientRect() reports the shifted viewport position
-    // and clamps the launch point to an edge, which looks like a horizontal slide.
+    // Remove the old off-canvas transform before measuring the selected row's
+    // true position inside the chat viewport.
     screen.style.setProperty('transition', 'none', 'important');
     screen.style.setProperty('transform', 'none', 'important');
     void screen.offsetWidth;
@@ -2376,8 +2413,8 @@ function moveToChatOnMobile() {
     screen.style.setProperty('--ice-origin-y', Math.round(y) + 'px');
     screen.style.setProperty('clip-path', `circle(0px at ${x}px ${y}px)`);
     screen.style.setProperty('border-radius', '26px');
-    sidebar?.classList.add('hide-on-mobile');
     screen.classList.add('show-on-mobile');
+    sidebar?.classList.add('hide-on-mobile');
     lastChatLaunchOrigin = null;
     void screen.offsetWidth;
 
@@ -2386,6 +2423,7 @@ function moveToChatOnMobile() {
         return;
     }
 
+    const edgeAnimation = animateLiquidRevealEdge(screen, x, y, radius, false);
     const animation = screen.animate([
         { clipPath: `circle(0px at ${x}px ${y}px)`, borderRadius: '26px' },
         { clipPath: `circle(${radius}px at ${x}px ${y}px)`, borderRadius: '0px' }
@@ -2399,6 +2437,7 @@ function moveToChatOnMobile() {
     animation.onfinish = () => {
         if (activeChatRevealAnimation !== animation) return;
         activeChatRevealAnimation = null;
+        if (activeChatRevealEdgeAnimation === edgeAnimation) clearLiquidRevealEdge();
         if (screen.classList.contains('show-on-mobile')) clearChatRevealStyles(screen);
     };
 }
@@ -2424,7 +2463,7 @@ export function closeChat() {
             const radius = Math.ceil(Math.hypot(
                 Math.max(x, rect.width - x),
                 Math.max(y, rect.height - y)
-            ) * 1.18 + 24);
+            ) * 1.22 + 36);
 
             screen.style.setProperty('transition', 'none', 'important');
             screen.style.setProperty('transform', 'none', 'important');
@@ -2434,6 +2473,7 @@ export function closeChat() {
             void screen.offsetWidth;
 
             if (typeof screen.animate === 'function') {
+                const edgeAnimation = animateLiquidRevealEdge(screen, x, y, radius, true);
                 const animation = screen.animate([
                     { clipPath: `circle(${radius}px at ${x}px ${y}px)`, borderRadius: '0px' },
                     { clipPath: `circle(0px at ${x}px ${y}px)`, borderRadius: '26px' }
@@ -2446,8 +2486,11 @@ export function closeChat() {
                 animation.onfinish = () => {
                     if (activeChatRevealAnimation !== animation || closeSequence !== chatCloseSequence) return;
                     activeChatRevealAnimation = null;
+                    if (activeChatRevealEdgeAnimation === edgeAnimation) clearLiquidRevealEdge();
                     screen.classList.remove('show-on-mobile', 'ice-chat-opening', 'ice-chat-closing');
                     clearChatRevealStyles(screen);
+                    screen.style.removeProperty('--ice-origin-x');
+                    screen.style.removeProperty('--ice-origin-y');
                 };
             } else {
                 screen.classList.remove('show-on-mobile');
@@ -5098,6 +5141,8 @@ export function switchTab(tab) {
 let lastChatLaunchOrigin = null;
 let chatCloseSequence = 0;
 let activeChatRevealAnimation = null;
+let activeChatRevealEdge = null;
+let activeChatRevealEdgeAnimation = null;
 document.addEventListener('pointerdown', event => {
     const row = event.target.closest?.('.chat-item, .group-item, .channel-item');
     if (!row) return;
