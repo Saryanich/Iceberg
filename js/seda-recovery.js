@@ -65,6 +65,11 @@ function getConfiguredRecoveryStates(uid) {
     return states;
 }
 
+export function hasLocalSedaRecoveryKey(uid) {
+    if (!uid) return false;
+    return getConfiguredRecoveryStates(uid).length > 0;
+}
+
 async function getOrCreateRecoveryState(uid, deviceId) {
     const existing = readRecoveryState(uid, deviceId);
     if (existing) return existing;
