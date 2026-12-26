@@ -1,6 +1,4 @@
-// SEDA Offline Delivery v1.
-// The server stores public device keys and encrypted message envelopes only.
-// Private ECDH keys stay in this browser's IndexedDB and are never uploaded.
+
 import { db } from './config.js';
 import * as DB from './db.js';
 import {
