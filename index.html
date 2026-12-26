@@ -22,6 +22,7 @@
 
     <!-- Внешние библиотеки -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
     <!-- Iceberg uses its own theme tokens; do not load the Global ID page-wide theme here. -->
     <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
     <script src="vendor/liquid-glass/container.js" defer></script>
@@ -199,6 +200,25 @@
                 </div>
                 <button class="btn btn-secondary fullwidth-btn" id="clearOfflineCacheBtn" type="button">Очистить кэш устройства</button>
                 <p class="settings-row-label" style="font-size:12px;line-height:1.45;margin:8px 0 0;">Удаляются сохранённые на этом устройстве списки чатов, сообщений, групп, каналов и контактов. Данные на сервере не удаляются.</p>
+            </div>
+            <div class="settings-section" id="sedaRecoverySection">
+                <div class="settings-title">🔐 Восстановление ключей SEDA</div>
+                <p class="settings-row-label" style="font-size:12px;line-height:1.5;margin:0 0 10px;">
+                    Создайте зашифрованную резервную копию ключей сообщений. Firebase хранит только шифротекст; секрет восстановления содержится в QR-коде.
+                </p>
+                <button class="btn btn-secondary fullwidth-btn" id="createSedaRecoveryQrBtn" type="button">Создать QR восстановления</button>
+                <button class="btn btn-secondary fullwidth-btn" id="scanSedaRecoveryQrBtn" type="button">Сканировать QR и восстановить</button>
+                <div id="sedaRecoveryQrWrap" hidden style="margin-top:12px;padding:14px;border:1px solid var(--border);border-radius:14px;text-align:center;">
+                    <div id="sedaRecoveryQr" style="display:inline-block;background:#fff;padding:10px;border-radius:10px;"></div>
+                    <p class="settings-row-label" style="font-size:12px;line-height:1.5;margin:10px 0;">Сохраните QR в своей почте. Он позволяет восстановить ключи расшифровки — не пересылайте его другим людям.</p>
+                    <button class="btn btn-primary fullwidth-btn" id="shareSedaRecoveryQrBtn" type="button">Отправить QR по почте</button>
+                </div>
+                <div class="form-group" style="margin-top:12px;">
+                    <label class="form-label" for="sedaRecoveryPayloadInput">Или вставьте данные QR</label>
+                    <textarea id="sedaRecoveryPayloadInput" rows="3" placeholder="ITGLOBAL_SEDA_RECOVERY_V1|..."></textarea>
+                    <button class="btn btn-secondary fullwidth-btn" id="pasteSedaRecoveryQrBtn" type="button">Восстановить по вставленному QR</button>
+                </div>
+                <div id="sedaRecoveryStatus" class="settings-row-label" role="status" aria-live="polite" style="font-size:12px;line-height:1.5;margin-top:8px;"></div>
             </div>
             <div class="settings-section" id="pushSettingsSection">
                 <div class="settings-title">🔔 Уведомления</div>
