@@ -217,6 +217,23 @@ export async function saveRecoveredMessageKeys(chatId, uid, entries) {
     return saved;
 }
 
+export async function getAllRecoveredMessageKeys(uid) {
+    if (!uid) return [];
+    const entries = await tx(STORES.messages, 'readonly', store => store.getAll());
+    const recovered = [];
+    for (const entry of entries || []) {
+        const keys = entry?.recoveredKeys;
+        if (!entry?.chatId || !keys || typeof keys !== 'object') continue;
+        for (const [messageId, record] of Object.entries(keys)) {
+            if (record?.uid === uid && typeof record.key === 'string' &&
+                record.key.startsWith('SEDAKEY:')) {
+                recovered.push({ chatId: entry.chatId, messageId, key: record.key });
+            }
+        }
+    }
+    return recovered;
+}
+
 export async function appendCachedMessage(chatId, msg) {
     const entry = await cacheGet(STORES.messages, chatId);
     const list = entry ? entry.list : [];
