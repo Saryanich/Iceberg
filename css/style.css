@@ -6829,3 +6829,86 @@ body.new-year-active [role="button"]::before {
     .new-year-snow { transition: none !important; }
     .new-year-lights circle { animation: none !important; }
 }
+
+
+/* Hard state gate: no seasonal layer remains visible when the mode is off. */
+body:not(.new-year-active) #newYearSnow,
+body:not(.new-year-active) #newYearDesktopDecor,
+body:not(.new-year-active) #chatScreen .new-year-tree,
+#newYearSnow[hidden],
+#newYearDesktopDecor[hidden],
+#chatScreen .new-year-tree[hidden] {
+    display: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+}
+body.new-year-active #newYearSnow:not([hidden]) {
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+body.new-year-active #newYearDesktopDecor:not([hidden]) {
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+body.new-year-active #chatScreen .new-year-tree:not([hidden]) {
+    display: block !important;
+    opacity: .20;
+    visibility: visible !important;
+}
+
+/* More visible raised snow caps on interface controls. */
+body.new-year-active .chat-screen button,
+body.new-year-active .sidebar button,
+body.new-year-active .modal-content button,
+body.new-year-active .plus-menu button,
+body.new-year-active .bottom-navigation .tab,
+body.new-year-active .user-profile button {
+    position: relative;
+    overflow: visible;
+    isolation: isolate;
+    border-color: rgba(209, 239, 255, .28);
+    box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.25),
+        inset 0 -1px 0 rgba(145,196,225,.12),
+        0 2px 6px rgba(2,18,32,.12);
+}
+body.new-year-active .chat-screen button::before,
+body.new-year-active .sidebar button::before,
+body.new-year-active .modal-content button::before,
+body.new-year-active .plus-menu button::before,
+body.new-year-active .bottom-navigation .tab::before,
+body.new-year-active .user-profile button::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 7px;
+    width: clamp(18px, 48%, 58px);
+    max-width: calc(100% - 14px);
+    height: 7px;
+    border-radius: 0 0 7px 5px;
+    clip-path: polygon(0 42%, 10% 18%, 24% 28%, 42% 0, 57% 23%, 72% 8%, 86% 30%, 100% 38%, 96% 100%, 4% 100%);
+    background:
+        radial-gradient(ellipse at 42% 0%, #fff 0%, rgba(245,252,255,.98) 42%, transparent 76%),
+        linear-gradient(180deg, #f8fdff 0%, #dff3ff 58%, #b8d8eb 100%);
+    box-shadow: 0 2px 3px rgba(205,235,250,.58);
+    opacity: .98;
+    pointer-events: none;
+    z-index: 3;
+}
+body.new-year-active .chat-screen button:disabled::before,
+body.new-year-active .sidebar button:disabled::before,
+body.new-year-active .modal-content button:disabled::before {
+    opacity: .45;
+}
+body.new-year-active .chat-screen button:focus-visible,
+body.new-year-active .sidebar button:focus-visible,
+body.new-year-active .modal-content button:focus-visible {
+    outline-color: rgba(207,239,255,.75);
+}
+@media (max-width: 768px) {
+    body.new-year-active #chatScreen .new-year-tree:not([hidden]) {
+        display: none !important;
+    }
+}
