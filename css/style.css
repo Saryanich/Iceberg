@@ -6730,3 +6730,55 @@ body.theme-aurora {
         transition-duration: .01ms !important;
     }
 }
+
+
+/* Unified chat reveal: expand from the launch point on every viewport.
+   Disable the legacy horizontal slide and the compact-phone soft-fade override. */
+#chatScreen.chat-screen.show-on-mobile {
+    transform: none !important;
+    transition: none !important;
+}
+#chatScreen.chat-screen.show-on-mobile.ice-chat-opening {
+    animation: icebergChatGrow 760ms cubic-bezier(.22, 1, .36, 1) both !important;
+    clip-path: circle(0 at var(--ice-origin-x, 50vw) var(--ice-origin-y, 50vh)) !important;
+    border-radius: 26px;
+    transform: none !important;
+    transform-origin: var(--ice-origin-x, 50vw) var(--ice-origin-y, 50vh) !important;
+    will-change: clip-path, border-radius;
+}
+#chatScreen.chat-screen.ice-chat-closing {
+    animation: icebergChatShrink 620ms cubic-bezier(.4, 0, .2, 1) both !important;
+    clip-path: circle(150vmax at var(--ice-origin-x, 50vw) var(--ice-origin-y, 50vh)) !important;
+    transform: none !important;
+    transform-origin: var(--ice-origin-x, 50vw) var(--ice-origin-y, 50vh) !important;
+    transition: none !important;
+    will-change: clip-path, border-radius;
+}
+@keyframes icebergChatGrow {
+    0% {
+        clip-path: circle(0 at var(--ice-origin-x, 50vw) var(--ice-origin-y, 50vh));
+        border-radius: 26px;
+    }
+    100% {
+        clip-path: circle(150vmax at var(--ice-origin-x, 50vw) var(--ice-origin-y, 50vh));
+        border-radius: 0;
+    }
+}
+@keyframes icebergChatShrink {
+    0% {
+        clip-path: circle(150vmax at var(--ice-origin-x, 50vw) var(--ice-origin-y, 50vh));
+        border-radius: 0;
+    }
+    100% {
+        clip-path: circle(0 at var(--ice-origin-x, 50vw) var(--ice-origin-y, 50vh));
+        border-radius: 26px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #chatScreen.chat-screen.show-on-mobile.ice-chat-opening,
+    #chatScreen.chat-screen.ice-chat-closing {
+        animation: none !important;
+        clip-path: none !important;
+        transition: none !important;
+    }
+}
