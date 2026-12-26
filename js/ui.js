@@ -3457,7 +3457,7 @@ async function renderMessage(msg) {
     const isEncrypted = !msg.deleted && (
         msg.encrypted === true || msg.mediaEncrypted === true ||
         msg.cryptoVersion === 'SEDA_OFFLINE_1' ||
-        offlinePayload || ultraPayload
+        offlinePayload || keyEnvelopePayload || isOfflineKeyEnvelope(msg.keyEnvelope) || ultraPayload
     );
     let isDecrypted = false;
     let messageKey = null;
