@@ -1,6 +1,4 @@
-// SEDA Attachments Lite v1.
-// C2A File->Code container + optional lossless gzip + one SEDA Ultra AES-256-GCM pass.
-// New payloads are transported as Base64 chunks in Firestore documents; no Storage upload.
+
 import {
     sedaUltraEncryptBytesOnce,
     sedaUltraDecryptBytesOnce,
