@@ -652,6 +652,8 @@ async function updateRenderedMessages(area, previousMessages, messages, loadVers
         if (activeNode) activeNode.__icebergMessage = message;
     }
 
+    updateSedaRecoveryBanner(area, chatId);
+    updateSedaRecoveryBanner(area, chatId);
     if (wasAtBottom) area.scrollTop = area.scrollHeight;
     bindChatLongPress();
     return true;
@@ -3605,9 +3607,46 @@ async function renderMessage(msg) {
         time.appendChild(s);
     }
     div.appendChild(time);
+    if (!msg.deleted && isEncrypted && !isDecrypted) {
+        div.dataset.sedaUnavailable = 'true';
+    }
     div.__icebergMessage = msg;
 
     return div;}
+
+function updateSedaRecoveryBanner(area, chatId) {
+    if (!area || uiState.currentChatId !== chatId) return;
+    let banner = area.querySelector('.seda-recovery-banner');
+    const hasUnavailableMessages = !!area.querySelector('.message-bubble[data-seda-unavailable="true"]');
+    const isDirectChat = !!uiState.currentChat?.uid && !uiState.currentGroup && !uiState.currentChannel;
+
+    if (!hasUnavailableMessages || !isDirectChat) {
+        banner?.remove();
+        return;
+    }
+
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.className = 'seda-recovery-banner';
+        const title = document.createElement('strong');
+        title.textContent = 'Не хватает ключей для расшифровки';
+        const description = document.createElement('p');
+        description.textContent = 'Можно запросить ключи у собеседника. Они будут переданы только этому устройству по защищённому каналу.';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'seda-recovery-banner-action';
+        button.textContent = 'Восстановить у собеседника';
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            button.textContent = 'Отправляем запрос…';
+            const sent = await requestSedaChatRecovery(chatId);
+            button.disabled = !sent;
+            button.textContent = sent ? 'Запрос отправлен' : 'Повторить запрос';
+        });
+        banner.append(title, description, button);
+    }
+    area.prepend(banner);
+}
 
 function getConversationRecipientUids(context) {
     const uid = authState.user?.uid;
