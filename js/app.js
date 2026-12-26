@@ -1536,10 +1536,13 @@ function openScanner(onResult = null) {
     }
     try {
         const h = new Html5Qrcode('qr-reader');
+        let qrHandled = false;
         h.start(
             { facingMode: 'environment' },
             { fps: 10, qrbox: { width: 250, height: 250 } },
             async (text) => {
+                if (qrHandled) return;
+                qrHandled = true;
                 h.stop().catch(() => {});
                 document.getElementById('scannerModal').classList.remove('active');
                 if (typeof onResult === 'function') {
