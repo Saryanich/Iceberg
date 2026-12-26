@@ -196,7 +196,9 @@ export async function rotateSedaRecoveryQr(uid) {
     const previous = readRecoveryState(uid, identity.deviceId);
 
     // First-time setup has no older secret to revoke.
-    if (!previous) return await createSedaRecoveryQr(uid);
+    if (!previous) {
+        return { ...(await createSedaRecoveryQr(uid)), rotated: false, oldBackupRevoked: null };
+    }
 
     const backupId = randomBackupId();
     const nextState = {
@@ -230,6 +232,7 @@ export async function rotateSedaRecoveryQr(uid) {
     return {
         payload: QR_PREFIX + [uid, identity.deviceId, nextState.backupId, nextState.secret].join('|'),
         ...counts,
+        rotated: true,
         oldBackupRevoked
     };
 }
