@@ -179,7 +179,42 @@ export async function getCachedMessages(chatId) {
 
 export async function setCachedMessages(chatId, list) {
     const trimmed = list.slice(-MAX_CACHED_MESSAGES);
-    return await cachePut(STORES.messages, { chatId, list: trimmed, updatedAt: Date.now() });
+    const previous = await cacheGet(STORES.messages, chatId);
+    return await cachePut(STORES.messages, {
+        chatId,
+        list: trimmed,
+        recoveredKeys: previous?.recoveredKeys || {},
+        updatedAt: Date.now()
+    });
+}
+
+// Recovered per-message keys stay local to this browser and are scoped to the
+// signed-in user. They are never written back into Firestore message documents.
+export async function getRecoveredMessageKey(chatId, messageId, uid) {
+    const entry = await cacheGet(STORES.messages, chatId);
+    const record = entry?.recoveredKeys?.[messageId];
+    return record?.uid === uid && typeof record.key === 'string' &&
+        record.key.startsWith('SEDAKEY:') ? record.key : null;
+}
+
+export async function saveRecoveredMessageKeys(chatId, uid, entries) {
+    if (!chatId || !uid || !Array.isArray(entries) || !entries.length) return 0;
+    const previous = await cacheGet(STORES.messages, chatId);
+    const recoveredKeys = { ...(previous?.recoveredKeys || {}) };
+    let saved = 0;
+    for (const entry of entries) {
+        if (!entry?.messageId || typeof entry.key !== 'string' ||
+            !entry.key.startsWith('SEDAKEY:')) continue;
+        recoveredKeys[entry.messageId] = { uid, key: entry.key, savedAt: Date.now() };
+        saved++;
+    }
+    await cachePut(STORES.messages, {
+        chatId,
+        list: Array.isArray(previous?.list) ? previous.list : [],
+        recoveredKeys,
+        updatedAt: Date.now()
+    });
+    return saved;
 }
 
 export async function appendCachedMessage(chatId, msg) {
