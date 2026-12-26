@@ -1081,7 +1081,8 @@ function bindUIEvents() {
             const qrWrap = document.getElementById('sedaRecoveryQrWrap');
             const qrElement = document.getElementById('sedaRecoveryQr');
             const payloadField = document.getElementById('sedaRecoveryPayloadText');
-            if (!qrElement || typeof QRCode === 'undefined') throw new Error('Генератор QR не загрузился. Обновите страницу и повторите.');
+            if (payloadField) payloadField.value = result.payload;
+            if (!qrElement || typeof QRCode === 'undefined') throw new Error('Генератор QR не загрузился. Код восстановления уже создан и доступен ниже; скопируйте его.');
             qrElement.innerHTML = '';
             new QRCode(qrElement, {
                 text: result.payload,
@@ -1091,7 +1092,6 @@ function bindUIEvents() {
                 colorLight: '#ffffff',
                 correctLevel: QRCode.CorrectLevel.H
             });
-            if (payloadField) payloadField.value = result.payload;
             if (qrWrap) qrWrap.hidden = false;
             if (status) status.textContent = `Резервная копия обновлена: устройств — ${result.identityCount}, чатов с ключами — ${result.chatKeyCount}. Сохраните QR в почте или другом безопасном месте.`;
             showToast('Зашифрованная копия SEDA создана.', 'success', 4500);
