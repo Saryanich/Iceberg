@@ -34,7 +34,7 @@ export const uiState = {
     sedaHandshakeUnsub: null,
     replyTo: null,
     editingMessage: null,
-    currentTheme: 'dark',
+    currentTheme: 'light',
     autoDeleteHours: 0,
     sedaSessionReady: false,
     currentChatKey: null,
@@ -528,7 +528,7 @@ export function setTheme(theme, options = {}) {
     uiState.currentTheme = theme;
     document.body.className = `theme-${theme}`;
     document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme === 'midnight' || theme === 'graphite' ? 'dark' : 'light';
+    document.documentElement.style.colorScheme = theme === 'midnight' || theme === 'graphite' || theme === 'aurora' ? 'dark' : 'light';
     const themeChrome = {
         light: '#F7F9FC',
         midnight: '#080D1C',
@@ -561,7 +561,7 @@ export function setTheme(theme, options = {}) {
 
 export function loadTheme() {
     const profileTheme = authState.userData?.theme;
-    let localTheme = 'dark';
+    let localTheme = 'light';
     try { localTheme = localStorage.getItem('iceberg_theme') || 'dark'; } catch {}
     const saved = THEMES.includes(profileTheme) ? profileTheme : localTheme;
     setTheme(saved, { persistRemote: false });
