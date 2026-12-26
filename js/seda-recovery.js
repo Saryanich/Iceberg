@@ -117,6 +117,9 @@ async function collectBundle(uid) {
 async function writeEncryptedBackup(uid, state) {
     const bundle = await collectBundle(uid);
     if (!bundle.identities.length) throw new Error('Локальные ключи устройства SEDA не найдены.');
+    if (!bundle.identities.some(identity => identity.deviceId === state.deviceId)) {
+        throw new Error('Копия не обновлена: исходный приватный ключ этого устройства отсутствует на устройстве. Существующая резервная копия и QR сохранены без изменений.');
+    }
     const plaintext = JSON.stringify(bundle);
     const plaintextBytes = new TextEncoder().encode(plaintext);
     if (plaintextBytes.byteLength > MAX_BACKUP_TEXT_BYTES) {
@@ -150,8 +153,18 @@ export async function updateSedaRecoveryBackupIfConfigured(uid) {
     if (!uid) return false;
     const states = getConfiguredRecoveryStates(uid);
     if (!states.length) return false;
-    await Promise.all(states.map(state => writeEncryptedBackup(uid, state)));
-    return true;
+    const results = await Promise.all(states.map(async state => {
+        try {
+            await writeEncryptedBackup(uid, state);
+            return true;
+        } catch (error) {
+            // One missing historical identity must never prevent other device
+            // backups from refreshing, and must never overwrite that old backup.
+            console.warn('[SEDA recovery] Backup left unchanged:', state.deviceId, error?.message || error);
+            return false;
+        }
+    }));
+    return results.some(Boolean);
 }
 
 export async function createSedaRecoveryQr(uid) {
