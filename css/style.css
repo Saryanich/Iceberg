@@ -6782,3 +6782,53 @@ body.theme-aurora {
         transition: none !important;
     }
 }
+
+
+/* Bottom navigation: reserve enough vertical space for icon + full label on compact simulators. */
+.tabs-container.bottom-navigation {
+    box-sizing: border-box !important;
+    min-height: 76px !important;
+    height: auto !important;
+    padding: 8px 10px max(10px, env(safe-area-inset-bottom, 0px)) !important;
+    align-items: stretch !important;
+    overflow: visible !important;
+}
+.bottom-navigation .tab {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    min-height: 58px !important;
+    height: auto !important;
+    padding: 4px 2px 6px !important;
+    gap: 4px !important;
+    justify-content: center !important;
+    align-items: center !important;
+    overflow: visible !important;
+}
+.bottom-navigation .tab > .nav-icon,
+.bottom-navigation .tab > .nav-plus {
+    flex: 0 0 28px !important;
+    width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    line-height: 0 !important;
+}
+.bottom-navigation .tab > span:last-child {
+    display: block !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-height: 13px !important;
+    line-height: 13px !important;
+    height: auto !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: nowrap !important;
+    text-align: center !important;
+    font-size: clamp(9px, 2.5vw, 11px) !important;
+}
+@media (max-width: 380px) {
+    .tabs-container.bottom-navigation { padding-left: 6px !important; padding-right: 6px !important; }
+    .bottom-navigation .tab { gap: 3px !important; }
+    .bottom-navigation .tab > .nav-icon,
+    .bottom-navigation .tab > .nav-plus { flex-basis: 25px !important; width: 25px !important; height: 25px !important; }
+    .bottom-navigation .tab > span:last-child { font-size: 9px !important; }
+}
