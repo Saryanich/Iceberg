@@ -2412,27 +2412,39 @@ export async function selectChat(chat) {
     markChatRead(chat).catch(error =>
         console.debug('[Messages] Could not update read state:', error?.code || error)
     );
-    // Start the local history read immediately, in parallel with local key lookup.
-    const messagesTask = loadMessages();
-    const cachedKey = await DB.getChatKey(chatId).catch(error => {
-        console.warn('[SEDA] Local chat key is unavailable:', error?.message || error);
-        return null;
-    });
-    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
-    const hasLocalKey = cachedKey?.startsWith('SEDAKEY:') === true;
-    const keyReady = hasLocalKey && await DB.isChatKeyShared(chatId).catch(() => false);
-    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
-    uiState.currentChatKey = hasLocalKey ? cachedKey : null;
-    uiState.sedaSessionReady = !!keyReady;
-
-    await messagesTask;
-    if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+    // Do not make navigation wait for IndexedDB, Firestore or message decryption.
+    // The chat screen and its reveal animation are interactive immediately; history
+    // starts as soon as the local SEDA key state is available.
     startChatMetaListener(chat);
-    threadTask.then(() => {
-        if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId && !uiState.messagesUnsub) {
-            loadMessages().catch(error => console.warn('[Messages] Retry after thread setup:', error?.code || error));
+    void (async () => {
+        const [cachedKey, keyReady] = await Promise.all([
+            DB.getChatKey(chatId).catch(error => {
+                console.warn('[SEDA] Local chat key is unavailable:', error?.message || error);
+                return null;
+            }),
+            DB.isChatKeyShared(chatId).catch(() => false)
+        ]);
+        if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+
+        const hasLocalKey = cachedKey?.startsWith('SEDAKEY:') === true;
+        uiState.currentChatKey = hasLocalKey ? cachedKey : null;
+        uiState.sedaSessionReady = hasLocalKey && !!keyReady;
+
+        await loadMessages();
+        if (selectionId !== chatSelectionSequence || uiState.currentChatId !== chatId) return;
+
+        threadTask.then(() => {
+            if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId && !uiState.messagesUnsub) {
+                loadMessages().catch(error => console.warn('[Messages] Retry after thread setup:', error?.code || error));
+            }
+        });
+    })().catch(error => {
+        if (selectionId === chatSelectionSequence && uiState.currentChatId === chatId) {
+            console.error('[Messages] Background chat opening failed:', error);
+            showToast('Не удалось загрузить историю чата.', 'error', 4000);
         }
     });
+
     setTimeout(() => {
         if (uiState.currentChatId === chatId) document.getElementById('messageInput')?.focus();
     }, 100);
