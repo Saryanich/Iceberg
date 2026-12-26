@@ -7,13 +7,14 @@ import {
 import {
     generateSedaKey, serializeKey, sedaUltraEncryptWithKey, sedaUltraDecrypt, isSedaUltraPayload,
     generateECDHKeyPair, exportPublicKey, importPublicKey,
-    exportPrivateKey, deriveSharedKey, aesEncrypt, aesDecrypt
+    exportPrivateKey, importPrivateKey, deriveSharedKey, aesEncrypt, aesDecrypt
 } from './crypto.js';
  
 import * as DB from './db.js';
 import {
     encryptOfflineText, createOfflineMessageKey, encodeOfflineKeyEnvelope,
-    decryptOfflineMessage, isOfflineTextPayload, isOfflineKeyEnvelope, prefetchOfflineDeviceKeys
+    decryptOfflineMessage, isOfflineTextPayload, isOfflineKeyEnvelope, prefetchOfflineDeviceKeys,
+    getLocalDeviceIdentity
 } from './offline-keys.js';
 import { storage } from './config.js';
 import { ref as storageRef, getBytes, deleteObject } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
@@ -23,6 +24,59 @@ import { updateSedaRecoveryBackupIfConfigured } from './seda-recovery.js';
 
 // Keep text messages comfortably below Firestore's document-size ceiling.
 const MAX_MESSAGE_LENGTH = 4000;
+
+const SEDA_RECOVERY_REQUEST_PREFIX = 'SEDA_RECOVERY_REQUEST_V1:';
+const SEDA_RECOVERY_RESPONSE_PREFIX = 'SEDA_RECOVERY_RESPONSE_V1:';
+const SEDA_NEW_CHAT_PREFIX = 'SEDA_NEW_CHAT_V1:';
+const appliedSedaRecoveryResponses = new Set();
+
+function parseSedaControlMessage(text) {
+    if (typeof text !== 'string') return null;
+    for (const [prefix, kind] of [
+        [SEDA_RECOVERY_REQUEST_PREFIX, 'request'],
+        [SEDA_RECOVERY_RESPONSE_PREFIX, 'response'],
+        [SEDA_NEW_CHAT_PREFIX, 'new-chat']
+    ]) {
+        if (!text.startsWith(prefix)) continue;
+        try {
+            const payload = JSON.parse(text.slice(prefix.length));
+            return payload && typeof payload === 'object' ? { kind, payload } : null;
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
+function sedaRecoveryTransferSalt(chatId, requestId, requesterUid, targetDeviceId) {
+    return [
+        'Iceberg SEDA recovery transfer v1',
+        chatId,
+        requestId,
+        requesterUid,
+        targetDeviceId
+    ].join('|');
+}
+
+async function sendSedaControlMessage(chatId, prefix, payload, preview) {
+    const uid = authState.user?.uid;
+    if (!uid || !chatId) throw new Error('Нет активного аккаунта или чата.');
+    const ref = doc(collection(db, 'messages', chatId, 'msgs'));
+    await setDoc(ref, {
+        text: prefix + JSON.stringify(payload),
+        senderId: uid,
+        senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
+        timestamp: serverTimestamp(),
+        read: false,
+        encrypted: false,
+        cryptoVersion: null,
+        type: 'text',
+        replyTo: null,
+        reactions: {},
+        systemPreview: preview || 'Событие SEDA'
+    });
+    return ref.id;
+}
 
 export const uiState = {
     currentChat: null,
