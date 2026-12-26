@@ -65,9 +65,22 @@ function getConfiguredRecoveryStates(uid) {
     return states;
 }
 
-export function hasLocalSedaRecoveryKey(uid) {
+export async function hasLocalSedaRecoveryKey(uid) {
     if (!uid) return false;
-    return getConfiguredRecoveryStates(uid).length > 0;
+    const states = getConfiguredRecoveryStates(uid);
+    for (const state of states) {
+        try {
+            const backupSnap = await getDoc(doc(
+                db, 'users', uid, 'seda_recovery_backups', state.backupDocId || state.deviceId
+            ));
+            const backup = backupSnap.exists() ? backupSnap.data() : null;
+            if (backup?.version === 1 && backup.deviceId === state.deviceId &&
+                backup.backupId === state.backupId) return true;
+        } catch (error) {
+            console.warn('[SEDA recovery] Could not verify configured backup:', error?.code || error);
+        }
+    }
+    return false;
 }
 
 async function getOrCreateRecoveryState(uid, deviceId) {
