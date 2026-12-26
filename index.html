@@ -184,13 +184,22 @@
                 <p class="settings-row-label" style="font-size:12px;line-height:1.5;margin:0 0 10px;">
                     Создайте зашифрованную резервную копию ключей сообщений. Firebase хранит только шифротекст; секрет восстановления содержится в QR-коде.
                 </p>
-                <button class="btn btn-secondary fullwidth-btn" id="createSedaRecoveryQrBtn" type="button">Создать QR восстановления</button>
+                <details class="seda-recovery-explainer">
+                    <summary>Что это такое?</summary>
+                    <div class="seda-recovery-explainer-body">
+                        <p>QR KEY — это секрет для расшифровки резервной копии ключей SEDA. Сама копия хранится в Firebase только в зашифрованном виде.</p>
+                        <p>Сохраните QR KEY в личном защищённом месте: например, в менеджере паролей или в письме самому себе. Не публикуйте его и не отправляйте собеседникам.</p>
+                        <p>На новом устройстве войдите в тот же аккаунт Iceberg и восстановите ключи по сохранённому QR. Если QR KEY потерян, можно запросить ключи у собеседника, пока у него они ещё есть.</p>
+                        <p>QR KEY не восстанавливает Global ID. Он предназначен только для восстановления зашифрованных чатов Iceberg.</p>
+                    </div>
+                </details>
+                <button class="btn btn-secondary fullwidth-btn" id="createSedaRecoveryQrBtn" type="button">Создать QR KEY</button>
                 <button class="btn btn-secondary fullwidth-btn" id="scanSedaRecoveryQrBtn" type="button">Сканировать QR и восстановить</button>
                 <input id="sedaRecoveryQrFile" type="file" accept="image/*" hidden>
                 <button class="btn btn-secondary fullwidth-btn" id="selectSedaRecoveryQrFileBtn" type="button">Выбрать QR из фото или файлов</button>
                 <div id="sedaRecoveryQrWrap" hidden style="margin-top:12px;padding:14px;border:1px solid var(--border);border-radius:14px;text-align:center;">
                     <div id="sedaRecoveryQr" style="display:inline-block;background:#fff;padding:10px;border-radius:10px;"></div>
-                    <p class="settings-row-label" style="font-size:12px;line-height:1.5;margin:10px 0;">Сохраните QR в своей почте. Он позволяет восстановить ключи расшифровки — не пересылайте его другим людям.</p>
+                    <p class="settings-row-label" style="font-size:12px;line-height:1.5;margin:10px 0;">Сохраните QR KEY в надёжном месте. Он позволяет восстановить ключи расшифровки. Не пересылайте его другим людям.</p>
                     <label class="form-label" for="sedaRecoveryPayloadText">Код восстановления (равнозначен QR)</label>
                     <textarea id="sedaRecoveryPayloadText" rows="3" readonly style="width:100%;margin-bottom:8px;"></textarea>
                     <button class="btn btn-secondary fullwidth-btn" id="copySedaRecoveryPayloadBtn" type="button">Скопировать код восстановления</button>
@@ -220,6 +229,25 @@
                 <div class="settings-row"><span class="settings-row-label">30 дней</span><span id="ad-720" class="settings-check"></span></div>
                 <button class="btn btn-secondary fullwidth-btn" id="backFromAutoDeleteBtn" type="button">← Назад к настройкам</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Первичная настройка резервного ключа SEDA -->
+    <div id="sedaRecoveryWelcomeModal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="sedaRecoveryWelcomeTitle">
+        <div class="modal-content seda-recovery-welcome">
+            <div class="modal-header">
+                <h3 id="sedaRecoveryWelcomeTitle">Сохраните QR KEY для восстановления своих чатов</h3>
+            </div>
+            <p class="settings-row-label">Создайте зашифрованную резервную копию ключей SEDA и сохраните QR KEY отдельно от устройства. Он может понадобиться, если вы сбросите телефон или очистите данные браузера.</p>
+            <div id="sedaRecoveryWelcomeHelp" class="seda-recovery-welcome-help" hidden>
+                <p><strong>Как это работает:</strong> Iceberg собирает ключи, необходимые для расшифровки ваших чатов, шифрует резервную копию и сохраняет её в Firebase. QR KEY содержит секрет, без которого облачную копию нельзя открыть.</p>
+                <p><strong>Что делать:</strong> создайте QR KEY в настройках и сохраните его в менеджере паролей или в личном защищённом хранилище. Не отправляйте его в чаты и не показывайте другим людям.</p>
+                <p><strong>Если QR KEY потерян:</strong> попробуйте быстрое восстановление у собеседника. Если ни у кого из участников ключей не осталось, старую историю восстановить нельзя.</p>
+                <p>Это восстановление только ключей чатов Iceberg. К Global ID оно не относится.</p>
+            </div>
+            <button class="btn btn-primary fullwidth-btn" id="openSedaRecoverySetupBtn" type="button">Открыть настройки и создать QR KEY</button>
+            <button class="seda-recovery-help-link" id="toggleSedaRecoveryWelcomeHelpBtn" type="button">Что это такое?</button>
+            <button class="btn btn-secondary fullwidth-btn" id="dismissSedaRecoveryWelcomeBtn" type="button">Напомнить позже</button>
         </div>
     </div>
 
