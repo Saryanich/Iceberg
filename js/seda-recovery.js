@@ -300,7 +300,9 @@ export async function restoreSedaRecoveryQr(uid, payload) {
     }
 
     try {
-        localStorage.setItem(storageKey(uid, deviceId), JSON.stringify({ version: 1, deviceId, secret, backupId }));
+        localStorage.setItem(storageKey(uid, deviceId), JSON.stringify({
+            version: 1, deviceId, secret, backupId, backupDocId: backupSnap.id
+        }));
     } catch {
         throw new Error('Ключи восстановлены, но не удалось сохранить ключ обновления резервной копии. Проверьте настройки хранилища.');
     }
