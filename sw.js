@@ -4,8 +4,8 @@
 // ⚠️ ОБЯЗАТЕЛЬНО в корне репозитория (не в js/)
 // ==================================================================
 
-const CACHE_NAME = 'iceberg-v2.0.111';
-const RUNTIME_CACHE = 'iceberg-runtime-v2.0.90';
+const CACHE_NAME = 'iceberg-v2.0.112';
+const RUNTIME_CACHE = 'iceberg-runtime-v2.0.91';
 
 // Файлы, которые кэшируем при установке (app shell)
 const PRECACHE_URLS = [
@@ -20,6 +20,7 @@ const PRECACHE_URLS = [
     './js/config.js',
     './js/crypto.js',
     './js/offline-keys.js',
+    './js/seda-recovery.js',
     './js/seda-ultra.js',
     './js/seda-attachments.js',
     './js/db.js',
@@ -27,7 +28,8 @@ const PRECACHE_URLS = [
     './js/ui.js',
     './js/push.js',
     './js/app.js',
-    // Cache Firebase SDK modules so the app can boot offline after its first online load.
+    // Cache QR generator and Firebase SDK modules for the installed PWA.
+    'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
     'https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js',
     'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js',
     'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js',
