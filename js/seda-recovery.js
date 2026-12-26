@@ -39,6 +39,35 @@ function storageKey(uid, deviceId) {
     return STORAGE_PREFIX + uid + '_' + deviceId;
 }
 
+function accountStorageKey(uid) {
+    return STORAGE_PREFIX + uid + '_account';
+}
+
+function readAccountRecoveryState(uid) {
+    try {
+        const raw = localStorage.getItem(accountStorageKey(uid));
+        if (!raw) return null;
+        const state = JSON.parse(raw);
+        if (state?.version === 1 && typeof state.deviceId === 'string' &&
+            state.deviceId && typeof state.secret === 'string' &&
+            typeof state.backupId === 'string') return state;
+    } catch (error) {
+        console.warn('[SEDA recovery] Account QR KEY metadata is unavailable:', error?.message || error);
+    }
+    return null;
+}
+
+function saveAccountRecoveryState(uid, state) {
+    if (!uid || !state?.deviceId || !state?.secret || !state?.backupId) {
+        throw new Error('Некорректное состояние постоянного QR KEY.');
+    }
+    try {
+        localStorage.setItem(accountStorageKey(uid), JSON.stringify(state));
+    } catch {
+        throw new Error('Не удалось сохранить постоянный QR KEY в хранилище устройства.');
+    }
+}
+
 function readRecoveryState(uid, deviceId) {
     try {
         const raw = localStorage.getItem(storageKey(uid, deviceId));
@@ -55,12 +84,17 @@ function readRecoveryState(uid, deviceId) {
 function getConfiguredRecoveryStates(uid) {
     const prefix = STORAGE_PREFIX + uid + '_';
     const states = [];
+    const accountState = readAccountRecoveryState(uid);
+    if (accountState) states.push(accountState);
+
     for (let index = 0; index < localStorage.length; index++) {
         const key = localStorage.key(index);
-        if (!key || !key.startsWith(prefix)) continue;
+        if (!key || !key.startsWith(prefix) || key === accountStorageKey(uid)) continue;
         const deviceId = key.slice(prefix.length);
         const state = readRecoveryState(uid, deviceId);
-        if (state) states.push(state);
+        if (state && !states.some(item =>
+            item.deviceId === state.deviceId && item.backupId === state.backupId
+        )) states.push(state);
     }
     return states;
 }
@@ -84,21 +118,23 @@ export async function hasLocalSedaRecoveryKey(uid) {
 }
 
 async function getOrCreateRecoveryState(uid, deviceId) {
+    const accountState = readAccountRecoveryState(uid);
+    if (accountState) return accountState;
+
     const existing = readRecoveryState(uid, deviceId);
-    if (existing) return existing;
+    if (existing) {
+        saveAccountRecoveryState(uid, existing);
+        return existing;
+    }
 
     const userRef = doc(db, 'users', uid, 'seda_recovery_backups', deviceId);
     const backupSnap = await getDoc(userRef);
     if (backupSnap.exists()) {
-        throw new Error('Для этого устройства уже есть зашифрованная резервная копия, но локальный QR-ключ не найден. Используйте ранее сохранённый QR. Старая копия не изменена.');
+        throw new Error('Для этого аккаунта уже есть зашифрованная резервная копия, но постоянный QR KEY не найден на устройстве. Восстановите ранее сохранённый QR. Новый ключ не создаётся.');
     }
 
     const state = { version: 1, deviceId, secret: randomSecret(), backupId: randomBackupId() };
-    try {
-        localStorage.setItem(storageKey(uid, deviceId), JSON.stringify(state));
-    } catch {
-        throw new Error('Не удалось сохранить ключ восстановления. Разрешите локальное хранилище браузера.');
-    }
+    saveAccountRecoveryState(uid, state);
     return state;
 }
 
@@ -176,43 +212,63 @@ async function writeEncryptedBackup(uid, state) {
 
 export async function updateSedaRecoveryBackupIfConfigured(uid) {
     if (!uid) return false;
-    const states = getConfiguredRecoveryStates(uid);
-    if (!states.length) return false;
-    const results = await Promise.all(states.map(async state => {
-        try {
-            await writeEncryptedBackup(uid, state);
-            return true;
-        } catch (error) {
-            // One missing historical identity must never prevent other device
-            // backups from refreshing, and must never overwrite that old backup.
-            console.warn('[SEDA recovery] Backup left unchanged:', state.deviceId, error?.message || error);
-            return false;
+    let state = readAccountRecoveryState(uid);
+
+    // Migrate an existing per-device QR KEY into the account-wide slot without
+    // changing its secret or backup ID. Old backup documents are left untouched.
+    if (!state) {
+        const candidates = getConfiguredRecoveryStates(uid);
+        for (const candidate of candidates) {
+            const identity = await DB.getDeviceIdentity(candidate.deviceId).catch(() => null);
+            if (identity?.uid === uid && identity.privateKey && identity.publicKey) {
+                state = candidate;
+                try { saveAccountRecoveryState(uid, state); }
+                catch (error) {
+                    console.warn('[SEDA recovery] Could not pin permanent account QR KEY:', error?.message || error);
+                    return false;
+                }
+                break;
+            }
         }
-    }));
-    return results.some(Boolean);
+    }
+    if (!state) return false;
+
+    try {
+        await writeEncryptedBackup(uid, state);
+        return true;
+    } catch (error) {
+        console.warn('[SEDA recovery] Permanent backup left unchanged:', state.deviceId, error?.message || error);
+        return false;
+    }
 }
 
 export async function createSedaRecoveryQr(uid) {
     if (!uid || auth.currentUser?.uid !== uid) throw new Error('Войдите в нужный Global ID перед созданием QR.');
     const identity = await getLocalDeviceIdentity(uid, true);
-    const configured = getConfiguredRecoveryStates(uid);
-    let state = configured.find(item => item.deviceId === identity.deviceId) || null;
+    let state = readAccountRecoveryState(uid);
+
+    // One account has one permanent QR KEY. Migrate an existing legacy
+    // device-specific state instead of issuing a different key for this browser.
     if (!state) {
-        for (const candidate of configured) {
-            const savedIdentity = await DB.getDeviceIdentity(candidate.deviceId).catch(() => null);
-            if (savedIdentity?.privateKey && savedIdentity?.publicKey) {
-                state = candidate;
-                break;
+        const configured = getConfiguredRecoveryStates(uid);
+        state = configured.find(item => item.deviceId === identity.deviceId) || null;
+        if (!state) {
+            for (const candidate of configured) {
+                const savedIdentity = await DB.getDeviceIdentity(candidate.deviceId).catch(() => null);
+                if (savedIdentity?.uid === uid && savedIdentity.privateKey && savedIdentity.publicKey) {
+                    state = candidate;
+                    break;
+                }
             }
         }
+        if (state) saveAccountRecoveryState(uid, state);
     }
 
-    // One account has one permanent QR KEY. If a cloud backup exists but this
-    // browser does not have its secret, never silently generate a replacement.
+    // A remote copy with no local secret can only be opened with the existing QR.
     if (!state) {
         const remoteBackups = await getDocs(collection(db, 'users', uid, 'seda_recovery_backups'));
         if (!remoteBackups.empty) {
-            throw new Error('Для этого аккаунта уже существует резервная копия с постоянным QR KEY. Чтобы показать или обновить её, сначала восстановите этот QR на устройстве. Новый QR вместо старого не создаётся.');
+            throw new Error('Для этого аккаунта уже существует резервная копия с постоянным QR KEY. Восстановите ранее сохранённый QR на этом устройстве. Новый ключ не создаётся.');
         }
         state = await getOrCreateRecoveryState(uid, identity.deviceId);
     }
@@ -287,11 +343,11 @@ export async function restoreSedaRecoveryQr(uid, payload) {
     }
 
     try {
-        localStorage.setItem(storageKey(uid, deviceId), JSON.stringify({
+        saveAccountRecoveryState(uid, {
             version: 1, deviceId, secret, backupId, backupDocId: backupSnap.id
-        }));
+        });
     } catch {
-        throw new Error('Ключи восстановлены, но не удалось сохранить ключ обновления резервной копии. Проверьте настройки хранилища.');
+        throw new Error('Ключи восстановлены, но не удалось сохранить постоянный QR KEY на этом устройстве. Проверьте настройки хранилища.');
     }
 
     // Register a fresh local device identity while retaining restored historical
