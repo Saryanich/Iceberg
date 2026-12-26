@@ -7019,6 +7019,7 @@ body.theme-aurora {
 .seda-recovery-banner {
     position: relative;
     z-index: 3;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
