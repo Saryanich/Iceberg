@@ -6832,3 +6832,12 @@ body.theme-aurora {
     .bottom-navigation .tab > .nav-plus { flex-basis: 25px !important; width: 25px !important; height: 25px !important; }
     .bottom-navigation .tab > span:last-child { font-size: 9px !important; }
 }
+
+
+/* Mobile tab controls: lower the icon/label stack into the visual center of the bar. */
+@media (max-width: 600px) {
+    #sidebar .tabs-container.bottom-navigation > .tab {
+        position: relative !important;
+        top: 4px !important;
+    }
+}
