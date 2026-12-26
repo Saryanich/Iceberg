@@ -6862,3 +6862,60 @@ body.theme-aurora {
         clip-path: none;
     }
 }
+
+
+/* Liquid-glass reveal rim and non-sliding mobile sidebar.
+   The chat itself grows from the selected row. The old sidebar translateX
+   is disabled so two competing horizontal movements cannot run together. */
+@media (max-width: 768px) and (orientation: portrait) {
+    #sidebar.sidebar {
+        transition: opacity 160ms ease-out !important;
+        transform: none !important;
+    }
+    #sidebar.sidebar.hide-on-mobile {
+        opacity: 0 !important;
+        transform: none !important;
+        pointer-events: none !important;
+    }
+    #chatScreen.chat-screen {
+        transform: none !important;
+        transition: none !important;
+    }
+    #chatScreen.chat-screen.show-on-mobile {
+        transform: none !important;
+        transition: none !important;
+    }
+}
+.ice-glass-reveal-edge {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    box-sizing: border-box;
+    border-radius: 50%;
+    z-index: 9999;
+    pointer-events: none;
+    background:
+        conic-gradient(
+            from 18deg,
+            rgba(255,255,255,.10) 0deg,
+            rgba(205,240,255,.24) 72deg,
+            rgba(255,255,255,.96) 108deg,
+            rgba(143,211,255,.42) 128deg,
+            rgba(255,255,255,.08) 218deg,
+            rgba(255,255,255,.76) 304deg,
+            rgba(174,224,255,.18) 338deg,
+            rgba(255,255,255,.10) 360deg
+        );
+    -webkit-mask-image: radial-gradient(circle, transparent calc(100% - 6px), #000 calc(100% - 2px));
+    mask-image: radial-gradient(circle, transparent calc(100% - 6px), #000 calc(100% - 2px));
+    box-shadow:
+        0 0 18px rgba(157,219,255,.32),
+        0 0 42px rgba(118,190,255,.18),
+        inset 0 0 13px rgba(255,255,255,.42);
+    -webkit-backdrop-filter: blur(2px) saturate(170%);
+    backdrop-filter: blur(2px) saturate(170%);
+    mix-blend-mode: screen;
+    will-change: left, top, width, height, opacity, filter;
+}
