@@ -19,6 +19,7 @@ import { storage } from './config.js';
 import { ref as storageRef, getBytes, deleteObject } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js';
 import { encryptSedaAttachment, decryptSedaAttachment, assembleSedaAttachmentChunks } from './seda-attachments.js';
 import { authState } from './auth.js';
+import { updateSedaRecoveryBackupIfConfigured } from './seda-recovery.js';
 
 // Keep text messages comfortably below Firestore's document-size ceiling.
 const MAX_MESSAGE_LENGTH = 4000;
@@ -4417,8 +4418,11 @@ function watchSedaInitiatorHandshake(chatId) {
             const key = await aesDecrypt(data.encryptedSedaKey, shared);
             if (!key?.startsWith('SEDAKEY:')) throw new Error('Не удалось расшифровать ключ SEDA');
 
-            await DB.saveChatKey(chatId, key);
+            await DB.saveChatKey(chatId, key, false, false, authState.user?.uid || null);
             await DB.markChatKeyShared(chatId);
+            updateSedaRecoveryBackupIfConfigured(authState.user?.uid).catch(error =>
+                console.warn('[SEDA recovery] Не удалось обновить резервную копию:', error?.message || error)
+            );
             resolveSedaKeyWaiters(chatId, key);
 
             if (uiState.currentChatId === chatId) {
@@ -4493,8 +4497,11 @@ function watchSedaPeerHandshake(chatId) {
             const wrapped = await aesEncrypt(key, shared);
 
             await DB.saveECDHKeys(chatId, publicKey, privateKey);
-            await DB.saveChatKey(chatId, key);
+            await DB.saveChatKey(chatId, key, false, false, authState.user?.uid || null);
             await DB.markChatKeyShared(chatId);
+            updateSedaRecoveryBackupIfConfigured(authState.user?.uid).catch(error =>
+                console.warn('[SEDA recovery] Не удалось обновить резервную копию:', error?.message || error)
+            );
 
             await updateDoc(ref, {
                 peerPublicKey: publicKey,
