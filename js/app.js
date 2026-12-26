@@ -18,7 +18,8 @@ import * as DB from './db.js';
 import { registerOfflineDevice, prefetchOfflineDeviceKeys } from './offline-keys.js';
 import {
     createSedaRecoveryQr, restoreSedaRecoveryQr,
-    updateSedaRecoveryBackupIfConfigured, hasLocalSedaRecoveryKey
+    updateSedaRecoveryBackupIfConfigured, hasLocalSedaRecoveryKey,
+    hasCloudSedaRecoveryBackup
 } from './seda-recovery.js';
 
 import {
@@ -198,7 +199,24 @@ async function maybeShowSedaRecoveryWelcome() {
         console.warn('[SEDA recovery] Backup status check failed:', error?.code || error);
         return false;
     });
-    if (!backupReady && authState.user?.uid === uid) modal.classList.add('active');
+    if (backupReady || authState.user?.uid !== uid) return;
+
+    // A replacement browser must restore the existing account QR KEY, never
+    // create a second one just because this browser has no local copy yet.
+    let cloudBackupExists = true;
+    try {
+        cloudBackupExists = await hasCloudSedaRecoveryBackup(uid);
+    } catch (error) {
+        console.warn('[SEDA recovery] Cloud backup discovery unavailable:', error?.code || error);
+    }
+    if (authState.user?.uid !== uid) return;
+
+    modal.dataset.recoveryMode = cloudBackupExists ? 'restore' : 'create';
+    const action = document.getElementById('openSedaRecoverySetupBtn');
+    if (action) action.textContent = cloudBackupExists
+        ? 'Открыть настройки и восстановить QR KEY'
+        : 'Открыть настройки и создать QR KEY';
+    modal.classList.add('active');
 }
 
 function showMessengerScreen() {
@@ -885,11 +903,18 @@ function bindUIEvents() {
     document.getElementById('bottomSettingsBtn')?.addEventListener('click', openSettings);
 
     document.getElementById('openSedaRecoverySetupBtn')?.addEventListener('click', () => {
-        document.getElementById('sedaRecoveryWelcomeModal')?.classList.remove('active');
+        const modal = document.getElementById('sedaRecoveryWelcomeModal');
+        const restoreExisting = modal?.dataset.recoveryMode === 'restore';
+        modal?.classList.remove('active');
         document.getElementById('bottomSettingsBtn')?.click();
         setTimeout(() => {
             document.getElementById('sedaRecoverySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            document.getElementById('createSedaRecoveryQrBtn')?.click();
+            if (restoreExisting) {
+                const status = document.getElementById('sedaRecoveryStatus');
+                if (status) status.textContent = 'Для этого аккаунта уже существует постоянный QR KEY. Выберите «Сканировать QR и восстановить» или загрузите его изображение. Новый QR не создаётся.';
+            } else {
+                document.getElementById('createSedaRecoveryQrBtn')?.click();
+            }
         }, 320);
     });
     document.getElementById('dismissSedaRecoveryWelcomeBtn')?.addEventListener('click', () => {
