@@ -72,11 +72,316 @@ async function sendSedaControlMessage(chatId, prefix, payload, preview) {
         cryptoVersion: null,
         type: 'text',
         replyTo: null,
-        reactions: {},
-        systemPreview: preview || 'Событие SEDA'
+        reactions: {}
     });
     return ref.id;
 }
+
+async function requestSedaChatRecovery(chatId = uiState.currentChatId) {
+    const uid = authState.user?.uid;
+    const chat = uiState.currentChat;
+    if (!uid || !chat?.uid || uiState.currentGroup || uiState.currentChannel ||
+        !chatId || uiState.currentChatId !== chatId) {
+        showToast('Быстрое восстановление сейчас доступно для личных чатов.', 'info');
+        return false;
+    }
+
+    try {
+        const identity = await getLocalDeviceIdentity(uid, true);
+        const requestId = crypto.randomUUID
+            ? crypto.randomUUID()
+            : 'recovery_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+        await sendSedaControlMessage(chatId, SEDA_RECOVERY_REQUEST_PREFIX, {
+            v: 1,
+            requestId,
+            chatId,
+            requesterUid: uid,
+            targetUid: chat.uid,
+            targetDeviceId: identity.deviceId,
+            targetPublicKey: identity.publicKey,
+            createdAt: Date.now(),
+            expiresAt: Date.now() + 15 * 60 * 1000
+        }, 'Запрос на восстановление ключей');
+        showToast('Запрос отправлен собеседнику. Он появится у него в этом чате.', 'success', 5000);
+        return true;
+    } catch (error) {
+        console.error('[SEDA recovery request]', error);
+        showToast(error?.message || 'Не удалось отправить запрос на восстановление.', 'error', 5500);
+        return false;
+    }
+}
+
+async function collectRecoverableSedaKeys(chatId, ownerUid) {
+    const bundle = { version: 1, chatId, messageKeys: [], chatKey: null };
+    const localChatKey = await DB.getChatKey(chatId).catch(() => null);
+    if (localChatKey?.startsWith('SEDAKEY:') &&
+        await DB.isChatKeyShared(chatId).catch(() => false)) {
+        bundle.chatKey = localChatKey;
+    }
+
+    const snapshot = await getDocs(query(
+        collection(db, 'messages', chatId, 'msgs'),
+        orderBy('timestamp', 'desc'),
+        limit(200)
+    ));
+    const messageKeys = new Map();
+
+    for (const item of snapshot.docs) {
+        const message = item.data() || {};
+        const text = typeof message.text === 'string'
+            ? message.text.replace(String.fromCharCode(0xFEFF), '').trimStart()
+            : '';
+
+        if (bundle.chatKey && isSedaUltraPayload(text)) {
+            const opened = await sedaUltraDecrypt(text, bundle.chatKey);
+            if (opened !== null) continue;
+        }
+
+        const envelope = isOfflineTextPayload(text) ? text
+            : (isOfflineKeyEnvelope(text) ? text
+                : (isOfflineKeyEnvelope(message.keyEnvelope) ? message.keyEnvelope : null));
+        if (!envelope) continue;
+
+        try {
+            const opened = await decryptOfflineMessage(chatId, item.id, envelope, ownerUid);
+            if (opened?.messageKey?.startsWith('SEDAKEY:')) {
+                messageKeys.set(item.id, opened.messageKey);
+            }
+        } catch (error) {
+            console.debug('[SEDA recovery] This device cannot open one old message key:', item.id);
+        }
+    }
+
+    bundle.messageKeys = [...messageKeys.entries()].map(([messageId, key]) => ({ messageId, key }));
+    return bundle;
+}
+
+async function respondToSedaRecoveryRequest(message, request) {
+    const uid = authState.user?.uid;
+    const chatId = uiState.currentChatId;
+    if (!uid || !message?.senderId || !request ||
+        request.v !== 1 || request.targetUid !== uid ||
+        request.requesterUid !== message.senderId ||
+        request.chatId !== chatId ||
+        Number(request.expiresAt) <= Date.now()) {
+        showToast('Запрос восстановления устарел или адресован другому устройству.', 'warning');
+        return false;
+    }
+
+    try {
+        const bundle = await collectRecoverableSedaKeys(chatId, uid);
+        if (!bundle.chatKey && !bundle.messageKeys.length) {
+            await sendSedaControlMessage(chatId, SEDA_RECOVERY_RESPONSE_PREFIX, {
+                v: 1,
+                status: 'unavailable',
+                requestId: request.requestId,
+                chatId,
+                senderUid: uid,
+                targetUid: request.requesterUid,
+                targetDeviceId: request.targetDeviceId,
+                expiresAt: Date.now() + 15 * 60 * 1000
+            }, 'Ключи для восстановления не найдены');
+            showToast('На этом устройстве ключи этой истории тоже не найдены.', 'warning', 5500);
+            return false;
+        }
+
+        bundle.requestId = request.requestId;
+        bundle.requesterUid = request.requesterUid;
+        bundle.targetDeviceId = request.targetDeviceId;
+        bundle.createdAt = Date.now();
+
+        const ephemeral = await generateECDHKeyPair();
+        const ephemeralPublicKey = await exportPublicKey(ephemeral);
+        const targetPublicKey = await importPublicKey(request.targetPublicKey);
+        const wrappingKey = await deriveSharedKey(
+            ephemeral.privateKey,
+            targetPublicKey,
+            sedaRecoveryTransferSalt(chatId, request.requestId, request.requesterUid, request.targetDeviceId)
+        );
+        const wrappedBundle = await aesEncrypt(JSON.stringify(bundle), wrappingKey);
+
+        await sendSedaControlMessage(chatId, SEDA_RECOVERY_RESPONSE_PREFIX, {
+            v: 1,
+            status: 'available',
+            requestId: request.requestId,
+            chatId,
+            senderUid: uid,
+            targetUid: request.requesterUid,
+            targetDeviceId: request.targetDeviceId,
+            ephemeralPublicKey,
+            wrappedBundle,
+            expiresAt: Date.now() + 15 * 60 * 1000
+        }, 'Ключи SEDA переданы');
+        showToast('Ключи отправлены на новое устройство по защищённому каналу.', 'success', 5000);
+        return true;
+    } catch (error) {
+        console.error('[SEDA recovery response]', error);
+        showToast(error?.message || 'Не удалось передать ключи SEDA.', 'error', 6000);
+        return false;
+    }
+}
+
+async function applySedaRecoveryResponse(chatId, response, messageId) {
+    const uid = authState.user?.uid;
+    if (!uid || !response || response.status !== 'available' ||
+        response.targetUid !== uid || response.chatId !== chatId ||
+        Number(response.expiresAt) <= Date.now()) return false;
+    if (appliedSedaRecoveryResponses.has(messageId)) return true;
+
+    const identity = await DB.getDeviceIdentity(response.targetDeviceId).catch(() => null);
+    if (!identity || identity.uid !== uid || !identity.privateKey) return false;
+
+    appliedSedaRecoveryResponses.add(messageId);
+    try {
+        const privateKey = await importPrivateKey(identity.privateKey);
+        const peerPublicKey = await importPublicKey(response.ephemeralPublicKey);
+        const wrappingKey = await deriveSharedKey(
+            privateKey,
+            peerPublicKey,
+            sedaRecoveryTransferSalt(chatId, response.requestId, uid, response.targetDeviceId)
+        );
+        const plaintext = await aesDecrypt(response.wrappedBundle, wrappingKey);
+        if (!plaintext) throw new Error('Не удалось открыть защищённую передачу ключей.');
+        const bundle = JSON.parse(plaintext);
+        if (bundle?.version !== 1 || bundle.chatId !== chatId ||
+            bundle.requestId !== response.requestId ||
+            bundle.requesterUid !== uid ||
+            bundle.targetDeviceId !== response.targetDeviceId) {
+            throw new Error('Переданные ключи не соответствуют этому чату или устройству.');
+        }
+
+        let restored = 0;
+        if (typeof bundle.chatKey === 'string' && bundle.chatKey.startsWith('SEDAKEY:')) {
+            await DB.saveChatKey(chatId, bundle.chatKey, false, true, uid);
+            restored++;
+        }
+        const messageKeyCount = await DB.saveRecoveredMessageKeys(
+            chatId, uid, Array.isArray(bundle.messageKeys) ? bundle.messageKeys : []
+        );
+        restored += messageKeyCount;
+        if (!restored) throw new Error('Собеседник не передал ключей, которыми можно открыть сообщения.');
+
+        updateSedaRecoveryBackupIfConfigured(uid).catch(error =>
+            console.warn('[SEDA recovery] Не удалось обновить резервную копию после переноса:', error?.message || error)
+        );
+        showToast(`Восстановлено ключей: ${restored}. Обновляем историю…`, 'success', 5000);
+        setTimeout(() => {
+            if (uiState.currentChatId === chatId) loadMessages().catch(error =>
+                console.warn('[SEDA recovery] Не удалось обновить историю:', error?.message || error)
+            );
+        }, 180);
+        return true;
+    } catch (error) {
+        appliedSedaRecoveryResponses.delete(messageId);
+        console.error('[SEDA recovery apply]', error);
+        showToast(error?.message || 'Не удалось восстановить ключи.', 'error', 6000);
+        return false;
+    }
+}
+
+async function createNewDirectThreadFromRecovery() {
+    const uid = authState.user?.uid;
+    const oldChat = uiState.currentChat;
+    const oldChatId = uiState.currentChatId;
+    const peerUid = oldChat?.uid;
+    if (!uid || !peerUid || !oldChatId || uiState.currentGroup || uiState.currentChannel) {
+        showToast('Новый личный чат можно создать только из личной переписки.', 'error');
+        return false;
+    }
+
+    try {
+        const newChatId = 'sedaultra_' + doc(collection(db, 'messages')).id;
+        const newChat = {
+            ...oldChat,
+            threadId: newChatId,
+            isGroup: false,
+            unread: false,
+            lastMessage: '',
+            lastMessageTime: null
+        };
+
+        await ensureMessageThread(newChatId, { kind: 'direct', participants: [peerUid] });
+        await sendSedaControlMessage(oldChatId, SEDA_NEW_CHAT_PREFIX, {
+            v: 1,
+            threadId: newChatId,
+            inviterUid: uid,
+            invitedUid: peerUid,
+            createdAt: Date.now()
+        }, 'Создан новый защищённый чат');
+
+        const currentChats = ensureArray(authState.userData?.chats);
+        let replaced = false;
+        const nextChats = currentChats.map(item => {
+            if (item?.uid === peerUid && !item?.isGroup) {
+                replaced = true;
+                return newChat;
+            }
+            return item;
+        });
+        if (!replaced) nextChats.push(newChat);
+        authState.userData.chats = nextChats;
+        await DB.Lists.setChats(uid, nextChats).catch(error =>
+            console.warn('[SEDA new chat] Local list update failed:', error?.message || error)
+        );
+        await updateDoc(doc(db, 'users', uid), { chats: nextChats });
+        await selectChat(newChat);
+        await loadChats();
+        showToast('Создан новый защищённый чат. Старую зашифрованную историю можно будет открыть только при появлении прежних ключей.', 'success', 6500);
+        return true;
+    } catch (error) {
+        console.error('[SEDA new chat]', error);
+        showToast(error?.message || 'Не удалось создать новый чат.', 'error', 6000);
+        return false;
+    }
+}
+
+async function acceptNewDirectChatInvite(payload) {
+    const uid = authState.user?.uid;
+    const oldChat = uiState.currentChat;
+    if (!uid || !oldChat?.uid || payload?.v !== 1 ||
+        payload.invitedUid !== uid || payload.inviterUid !== oldChat.uid ||
+        typeof payload.threadId !== 'string' || !payload.threadId.startsWith('sedaultra_')) {
+        showToast('Приглашение в новый чат недействительно.', 'error');
+        return false;
+    }
+
+    try {
+        const newChat = {
+            ...oldChat,
+            threadId: payload.threadId,
+            isGroup: false,
+            unread: false,
+            lastMessage: '',
+            lastMessageTime: null
+        };
+        await ensureMessageThread(payload.threadId, { kind: 'direct', participants: [oldChat.uid] });
+
+        const currentChats = ensureArray(authState.userData?.chats);
+        let replaced = false;
+        const nextChats = currentChats.map(item => {
+            if (item?.uid === oldChat.uid && !item?.isGroup) {
+                replaced = true;
+                return newChat;
+            }
+            return item;
+        });
+        if (!replaced) nextChats.push(newChat);
+        authState.userData.chats = nextChats;
+        await DB.Lists.setChats(uid, nextChats).catch(error =>
+            console.warn('[SEDA new chat] Local list update failed:', error?.message || error)
+        );
+        await updateDoc(doc(db, 'users', uid), { chats: nextChats });
+        await selectChat(newChat);
+        await loadChats();
+        showToast('Вы перешли в новую защищённую переписку.', 'success', 4500);
+        return true;
+    } catch (error) {
+        console.error('[SEDA new chat accept]', error);
+        showToast(error?.message || 'Не удалось открыть новый чат.', 'error', 6000);
+        return false;
+    }
+}
+
 
 export const uiState = {
     currentChat: null,
