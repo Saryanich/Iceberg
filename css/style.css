@@ -6841,3 +6841,23 @@ body.theme-aurora {
         top: 4px !important;
     }
 }
+
+
+/* Mobile chat viewport: use clipping, not an off-canvas transform.
+   This removes the old translateX state entirely. ui.js drives the circular
+   reveal with the Web Animations API from the selected conversation row. */
+@media (max-width: 768px) and (orientation: portrait) {
+    #chatScreen.chat-screen {
+        transform: none !important;
+        transition: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+        clip-path: circle(0 at 50% 50%);
+    }
+    #chatScreen.chat-screen.show-on-mobile {
+        transform: none !important;
+        transition: none !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+    }
+}
