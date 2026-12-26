@@ -81,7 +81,7 @@ async function importAesKey(secret, usages) {
 async function collectBundle(uid) {
     const [identities, chatKeys] = await Promise.all([
         DB.getAllDeviceIdentities(uid),
-        DB.getAllChatKeys()
+        DB.getAllChatKeys(uid)
     ]);
     return {
         version: 1,
@@ -196,7 +196,7 @@ export async function restoreSedaRecoveryQr(uid, payload) {
     let restoredChatKeys = 0;
     for (const entry of bundle.chatKeys) {
         if (!entry?.chatId || typeof entry.key !== 'string' || !entry.key.startsWith('SEDAKEY:')) continue;
-        await DB.saveChatKey(entry.chatId, entry.key, entry.encrypted === true, entry.shared === true);
+        await DB.saveChatKey(entry.chatId, entry.key, entry.encrypted === true, entry.shared === true, uid);
         restoredChatKeys++;
     }
 
