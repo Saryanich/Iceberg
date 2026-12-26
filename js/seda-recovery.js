@@ -183,9 +183,17 @@ export async function createSedaRecoveryQr(uid) {
     if (!uid || auth.currentUser?.uid !== uid) throw new Error('Войдите в нужный Global ID перед созданием QR.');
     const identity = await getLocalDeviceIdentity(uid, true);
     const configured = getConfiguredRecoveryStates(uid);
-    const state = configured.find(item => item.deviceId === identity.deviceId)
-        || configured[0]
-        || await getOrCreateRecoveryState(uid, identity.deviceId);
+    let state = configured.find(item => item.deviceId === identity.deviceId) || null;
+    if (!state) {
+        for (const candidate of configured) {
+            const savedIdentity = await DB.getDeviceIdentity(candidate.deviceId).catch(() => null);
+            if (savedIdentity?.privateKey && savedIdentity?.publicKey) {
+                state = candidate;
+                break;
+            }
+        }
+    }
+    state ||= await getOrCreateRecoveryState(uid, identity.deviceId);
     const counts = await writeEncryptedBackup(uid, state);
     return {
         payload: QR_PREFIX + [uid, state.deviceId, state.backupId, state.secret].join('|'),
