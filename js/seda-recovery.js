@@ -4,7 +4,7 @@
 import { db, auth } from './config.js';
 import * as DB from './db.js';
 import { getLocalDeviceIdentity } from './offline-keys.js';
-import { doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+import { doc, getDoc, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 
 const STORAGE_PREFIX = 'itglobal_seda_recovery_v1_';
 const QR_PREFIX = 'ITGLOBAL_SEDA_RECOVERY_V1|';
@@ -147,7 +147,7 @@ async function writeEncryptedBackup(uid, state) {
     ));
 
     if (!state?.deviceId) throw new Error('Не определено устройство для резервной копии SEDA.');
-    const backupRef = doc(db, 'users', uid, 'seda_recovery_backups', state.deviceId);
+    const backupRef = doc(db, 'users', uid, 'seda_recovery_backups', state.backupDocId || state.deviceId);
     await setDoc(backupRef, {
         version: 1,
         deviceId: state.deviceId,
@@ -190,6 +190,50 @@ export async function createSedaRecoveryQr(uid) {
     };
 }
 
+export async function rotateSedaRecoveryQr(uid) {
+    if (!uid || auth.currentUser?.uid !== uid) throw new Error('Войдите в нужный Global ID перед обновлением QR KEY.');
+    const identity = await getLocalDeviceIdentity(uid, true);
+    const previous = readRecoveryState(uid, identity.deviceId);
+
+    // First-time setup has no older secret to revoke.
+    if (!previous) return await createSedaRecoveryQr(uid);
+
+    const backupId = randomBackupId();
+    const nextState = {
+        version: 1,
+        deviceId: identity.deviceId,
+        secret: randomSecret(),
+        backupId,
+        backupDocId: identity.deviceId + '_' + backupId
+    };
+
+    // Stage a new encrypted copy under a new document ID. The old QR continues
+    // working until the staged copy is committed and the new local secret is saved.
+    const counts = await writeEncryptedBackup(uid, nextState);
+    try {
+        localStorage.setItem(storageKey(uid, identity.deviceId), JSON.stringify(nextState));
+    } catch {
+        throw new Error('Новая копия создана, но новый QR KEY не удалось сохранить на этом устройстве. Старая копия не удалена.');
+    }
+
+    let oldBackupRevoked = true;
+    const oldDocumentId = previous.backupDocId || previous.deviceId;
+    if (oldDocumentId && oldDocumentId !== nextState.backupDocId) {
+        try {
+            await deleteDoc(doc(db, 'users', uid, 'seda_recovery_backups', oldDocumentId));
+        } catch (error) {
+            oldBackupRevoked = false;
+            console.warn('[SEDA recovery] Old backup could not be revoked:', error?.code || error);
+        }
+    }
+
+    return {
+        payload: QR_PREFIX + [uid, identity.deviceId, nextState.backupId, nextState.secret].join('|'),
+        ...counts,
+        oldBackupRevoked
+    };
+}
+
 export async function restoreSedaRecoveryQr(uid, payload) {
     if (!uid || auth.currentUser?.uid !== uid) throw new Error('Сначала войдите в тот же Global ID, для которого создан QR.');
     const value = String(payload || '').trim();
@@ -200,7 +244,14 @@ export async function restoreSedaRecoveryQr(uid, payload) {
         throw new Error('QR относится к другому аккаунту или повреждён.');
     }
 
-    const backupSnap = await getDoc(doc(db, 'users', uid, 'seda_recovery_backups', deviceId));
+    // New QR KEY generations use an immutable document ID containing backupId.
+    // Fall back to the original deviceId document for previously issued QR codes.
+    let backupSnap = await getDoc(doc(
+        db, 'users', uid, 'seda_recovery_backups', deviceId + '_' + backupId
+    ));
+    if (!backupSnap.exists()) {
+        backupSnap = await getDoc(doc(db, 'users', uid, 'seda_recovery_backups', deviceId));
+    }
     const backup = backupSnap.exists() ? backupSnap.data() : null;
     if (!backup || backup.version !== 1 || backup.deviceId !== deviceId || backup.backupId !== backupId) {
         throw new Error('Резервная копия не найдена или QR устарел.');
