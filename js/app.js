@@ -1183,7 +1183,9 @@ function bindUIEvents() {
             if (status) status.textContent = error?.message || 'Не удалось прочитать QR-изображение.';
             showToast(error?.message || 'Не удалось восстановить ключи SEDA из изображения.', 'error', 6000);
         } finally {
-            if (scanner) await scanner.clear().catch(() => {});
+            if (scanner) {
+                try { scanner.clear(); } catch {}
+            }
             document.getElementById('scannerModal')?.classList.remove('active');
             if (input) input.value = '';
         }
