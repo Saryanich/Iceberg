@@ -3303,7 +3303,112 @@ async function markIncomingRead(msgs, chatId) {
     }
 }
 
+async function renderSedaControlMessage(msg, control) {
+    const isSent = msg.senderId === authState.user?.uid;
+    const div = document.createElement('div');
+    div.className = 'message-bubble seda-recovery-event ' + (isSent ? 'message-sent' : 'message-received');
+    div.id = `msg-${msg.id}`;
+    div.dataset.id = msg.id;
+
+    const title = document.createElement('strong');
+    const description = document.createElement('div');
+    description.className = 'seda-recovery-event-description';
+    div.appendChild(title);
+    div.appendChild(description);
+
+    const addAction = (label, callback) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'seda-recovery-event-action';
+        button.textContent = label;
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            const oldLabel = button.textContent;
+            button.textContent = 'Выполняется…';
+            try {
+                const result = await callback();
+                if (result === false) {
+                    button.disabled = false;
+                    button.textContent = oldLabel;
+                } else {
+                    button.textContent = 'Готово';
+                }
+            } catch (error) {
+                button.disabled = false;
+                button.textContent = oldLabel;
+                showToast(error?.message || 'Не удалось выполнить действие.', 'error', 5000);
+            }
+        });
+        div.appendChild(button);
+    };
+
+    if (control.kind === 'request') {
+        const request = control.payload;
+        if (request?.targetUid === authState.user?.uid && request.requesterUid === msg.senderId &&
+            Number(request.expiresAt) > Date.now()) {
+            title.textContent = 'Запрос на восстановление чата';
+            description.textContent = 'Собеседник потерял ключи на своём устройстве. Ваше устройство может безопасно передать ему доступные ключи этой переписки.';
+            addAction('Передать ключи', () => respondToSedaRecoveryRequest(msg, request));
+        } else {
+            title.textContent = 'Запрос на восстановление ключей';
+            description.textContent = isSent
+                ? 'Запрос отправлен собеседнику. Когда он откроет чат, ему будет предложено передать доступные ключи.'
+                : 'Запрос на восстановление больше не активен.';
+        }
+    } else if (control.kind === 'response') {
+        const response = control.payload;
+        if (response?.targetUid === authState.user?.uid && response.status === 'available') {
+            title.textContent = 'Получена защищённая передача ключей';
+            description.textContent = 'Проверяем подпись контекста и восстанавливаем ключи для этого устройства…';
+            applySedaRecoveryResponse(uiState.currentChatId, response, msg.id).then(ok => {
+                if (!ok) {
+                    description.textContent = 'Не удалось применить переданные ключи. Проверьте, что открыта исходная переписка.';
+                } else {
+                    description.textContent = 'Ключи восстановлены. История обновляется.';
+                }
+            });
+        } else if (response?.targetUid === authState.user?.uid && response.status === 'unavailable') {
+            title.textContent = 'Ключи не найдены';
+            description.textContent = 'На устройстве собеседника тоже не осталось ключей этой истории. Старые сообщения восстановить не получится, но можно начать новую защищённую переписку.';
+            addAction('Создать новый чат', createNewDirectThreadFromRecovery);
+        } else {
+            title.textContent = response?.status === 'available' ? 'Ключи переданы' : 'Ключи не найдены';
+            description.textContent = response?.status === 'available'
+                ? 'Защищённая передача ключей отправлена на другое устройство.'
+                : 'На устройстве собеседника не осталось ключей этой истории.';
+        }
+    } else if (control.kind === 'new-chat') {
+        const invitation = control.payload;
+        if (invitation?.invitedUid === authState.user?.uid && invitation.inviterUid === uiState.currentChat?.uid) {
+            title.textContent = 'Создан новый защищённый чат';
+            description.textContent = 'Старая история останется в предыдущей переписке. Перейдите в новый чат, чтобы продолжить общение с новой историей шифрования.';
+            addAction('Открыть новый чат', () => acceptNewDirectChatInvite(invitation));
+        } else {
+            title.textContent = 'Приглашение в новый чат';
+            description.textContent = isSent
+                ? 'Новое защищённое пространство создано. Собеседник сможет открыть его из этого сообщения.'
+                : 'Создан новый чат.';
+        }
+    }
+
+    const time = document.createElement('div');
+    time.className = 'message-time';
+    const stamp = msg.timestamp;
+    const messageDate = typeof stamp?.toDate === 'function'
+        ? stamp.toDate()
+        : (typeof stamp?.seconds === 'number'
+            ? new Date(stamp.seconds * 1000 + Number(stamp.nanoseconds || 0) / 1e6)
+            : (stamp ? new Date(stamp) : null));
+    time.textContent = formatTime(messageDate);
+    div.appendChild(time);
+    div.__icebergMessage = msg;
+    return div;
+}
+
 async function renderMessage(msg) {
+    const control = parseSedaControlMessage(msg.text);
+    if (control) return await renderSedaControlMessage(msg, control);
+
     const isSent = msg.senderId === authState.user.uid;
     const div = document.createElement('div');
     div.className = `message-bubble ${isSent ? 'message-sent' : 'message-received'}`;
