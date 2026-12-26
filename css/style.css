@@ -1769,9 +1769,11 @@ input::placeholder, textarea::placeholder {
 }
 
 .empty-state::before {
-    content: '❄️';
-    font-size: 42px;
-    opacity: .3;
+    content: '💬';
+    font-size: 38px;
+    line-height: 1;
+    opacity: .42;
+    filter: none;
 }
 
 .plus-menu {
