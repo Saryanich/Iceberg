@@ -1,4 +1,4 @@
-
+ 
 export function generateSedaKey() {
     if (!globalThis.crypto?.getRandomValues) {
         throw new Error('Криптографический генератор случайных чисел недоступен');
