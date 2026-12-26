@@ -12,8 +12,7 @@ export function isSedaChatKey(v){return typeof v==='string'&&v.startsWith('SEDAK
 export async function createSedaMessageKeyCheck(key,a,b){if(!isSedaChatKey(key))throw Error('Некорректный ключ SEDA');const p=[String(a||''),String(b||'')].sort().join('|'),h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('Iceberg SEDA safety number v1|'+p+'|'+key)));return Array.from(h.subarray(0,30),x=>String(x%10)).join('').match(/.{1,5}/g).join(' ');}
 
 
-// SEDA Ultra Attachments Lite v1 — one authenticated AES-256-GCM pass.
-// Text-message SEDA Ultra v1 above remains five-layer and backward compatible.
+
 const ATTACHMENT_ONCE_INFO = 'Iceberg SEDA Ultra Attachments Lite v1 / AES-256-GCM';
 async function deriveAttachmentOnceKey(key) {
     if (typeof key !== 'string' || !key.startsWith('SEDAKEY:')) {
