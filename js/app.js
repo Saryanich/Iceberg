@@ -17,7 +17,7 @@ import {
 import * as DB from './db.js';
 import { registerOfflineDevice, prefetchOfflineDeviceKeys } from './offline-keys.js';
 import {
-    createSedaRecoveryQr, rotateSedaRecoveryQr, restoreSedaRecoveryQr,
+    createSedaRecoveryQr, restoreSedaRecoveryQr,
     updateSedaRecoveryBackupIfConfigured, hasLocalSedaRecoveryKey
 } from './seda-recovery.js';
 
@@ -990,49 +990,7 @@ function bindUIEvents() {
             if (status) status.textContent = error?.message || 'Не удалось создать резервную копию SEDA.';
             showToast(error?.message || 'Не удалось создать QR SEDA.', 'error', 6500);
         } finally {
-            if (button) { button.disabled = false; button.textContent = 'Создать QR KEY'; }
-        }
-    });
-
-    document.getElementById('rotateSedaRecoveryQrBtn')?.addEventListener('click', async () => {
-        const button = document.getElementById('rotateSedaRecoveryQrBtn');
-        const status = document.getElementById('sedaRecoveryStatus');
-        if (!window.confirm('Создать новый QR KEY? После успешной замены прежний QR перестанет открывать резервную копию. Сохраните новый QR в надёжном месте.')) return;
-        try {
-            if (button) { button.disabled = true; button.textContent = 'Обновление ключа…'; }
-            const uid = authState.user?.uid;
-            if (!uid) throw new Error('Сначала войдите в Global ID.');
-            const result = await rotateSedaRecoveryQr(uid);
-            const qrWrap = document.getElementById('sedaRecoveryQrWrap');
-            const qrElement = document.getElementById('sedaRecoveryQr');
-            const payloadField = document.getElementById('sedaRecoveryPayloadText');
-            if (payloadField) payloadField.value = result.payload;
-            if (!qrElement || typeof QRCode === 'undefined') throw new Error('Генератор QR не загрузился. Новый код уже создан; скопируйте его из поля ниже.');
-            qrElement.innerHTML = '';
-            new QRCode(qrElement, {
-                text: result.payload,
-                width: 240,
-                height: 240,
-                colorDark: '#071a12',
-                colorLight: '#ffffff',
-                correctLevel: QRCode.CorrectLevel.H
-            });
-            if (qrWrap) qrWrap.hidden = false;
-            if (result.rotated && result.oldBackupRevoked === false) {
-                if (status) status.textContent = 'Новый QR KEY создан и активирован, но старую облачную копию не удалось удалить по текущим правилам Firestore. Старый QR может оставаться рабочим.';
-                showToast('Новый QR KEY создан, но старый не удалось аннулировать.', 'warning', 6500);
-            } else if (result.rotated) {
-                if (status) status.textContent = 'QR KEY обновлён. Предыдущая резервная копия удалена. Сохраните новый QR — старый больше не работает.';
-                showToast('QR KEY обновлён, старый аннулирован.', 'success', 5000);
-            } else {
-                if (status) status.textContent = 'QR KEY создан. Сохраните его в надёжном месте.';
-                showToast('QR KEY создан.', 'success', 4500);
-            }
-        } catch (error) {
-            if (status) status.textContent = error?.message || 'Не удалось обновить QR KEY.';
-            showToast(error?.message || 'Не удалось обновить QR KEY.', 'error', 6500);
-        } finally {
-            if (button) { button.disabled = false; button.textContent = 'Обновить QR KEY и аннулировать старый'; }
+            if (button) { button.disabled = false; button.textContent = 'Создать / показать QR KEY'; }
         }
     });
 
