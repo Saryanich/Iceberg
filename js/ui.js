@@ -2363,12 +2363,17 @@ function moveToChatOnMobile() {
     chatCloseSequence++;
     cancelChatRevealAnimation();
     screen.classList.remove('ice-chat-closing', 'ice-chat-opening');
+
+    // Reset the hidden off-canvas transform BEFORE measuring the reveal origin.
+    // Otherwise getBoundingClientRect() reports the shifted viewport position
+    // and clamps the launch point to an edge, which looks like a horizontal slide.
+    screen.style.setProperty('transition', 'none', 'important');
+    screen.style.setProperty('transform', 'none', 'important');
+    void screen.offsetWidth;
     const { x, y, radius } = getChatRevealGeometry(screen);
 
     screen.style.setProperty('--ice-origin-x', Math.round(x) + 'px');
     screen.style.setProperty('--ice-origin-y', Math.round(y) + 'px');
-    screen.style.setProperty('transition', 'none', 'important');
-    screen.style.setProperty('transform', 'none', 'important');
     screen.style.setProperty('clip-path', `circle(0px at ${x}px ${y}px)`);
     screen.style.setProperty('border-radius', '26px');
     sidebar?.classList.add('hide-on-mobile');
