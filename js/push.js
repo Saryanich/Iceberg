@@ -4,9 +4,7 @@ import { db, auth, getMessagingInstance, VAPID_KEY } from './config.js';
 import { doc, updateDoc, arrayUnion, arrayRemove, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { onMessage } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
 
-// ===================================================================
-// СОСТОЯНИЕ
-// ===================================================================
+
 let foregroundUnsub = null;
 let currentToken = null;
 let currentTokenUid = null;
