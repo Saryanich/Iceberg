@@ -3352,6 +3352,12 @@ async function renderSedaControlMessage(msg, control) {
             title.textContent = 'Запрос на восстановление чата';
             description.textContent = 'Собеседник потерял ключи на своём устройстве. Ваше устройство может безопасно передать ему доступные ключи этой переписки.';
             addAction('Передать ключи', () => respondToSedaRecoveryRequest(msg, request));
+        } else if (isSent && request?.requesterUid === authState.user?.uid &&
+            request.targetUid === uiState.currentChat?.uid &&
+            Number(request.expiresAt) <= Date.now()) {
+            title.textContent = 'Не удалось восстановить старую историю';
+            description.textContent = 'Собеседник не ответил в течение 15 минут. Можно попробовать ещё раз позже или начать новую защищённую переписку.';
+            addAction('Создать новый чат', createNewDirectThreadFromRecovery);
         } else {
             title.textContent = 'Запрос на восстановление ключей';
             description.textContent = isSent
