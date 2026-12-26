@@ -203,6 +203,15 @@ export async function rotateSedaRecoveryQr(uid) {
         return { ...(await createSedaRecoveryQr(uid)), rotated: false, oldBackupRevoked: null };
     }
 
+    // Never revoke a backup if this browser no longer has the private identity
+    // material that was included in it. The user must restore that key first.
+    const previousIdentities = await Promise.all(
+        previousStates.map(state => DB.getDeviceIdentity(state.deviceId).catch(() => null))
+    );
+    if (previousIdentities.some(identity => !identity?.privateKey || !identity?.publicKey)) {
+        throw new Error('Безопасно обновить QR KEY нельзя: на этом устройстве отсутствуют некоторые прежние приватные ключи. Сначала восстановите их по старому QR KEY или через собеседника. Существующие резервные копии не изменены.');
+    }
+
     const backupId = randomBackupId();
     const nextState = {
         version: 1,
