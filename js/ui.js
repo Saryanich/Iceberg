@@ -2759,18 +2759,22 @@ function animateLiquidRevealEdge(screen, x, y, radius, reverse = false) {
     activeChatRevealEdge = edge;
 
     const diameter = radius * 2;
-    // WAAPI length properties must include CSS units. Bare numbers are rejected
-    // by browsers for left/top/width/height, which made the glass rim disappear.
-    const px = value => Math.round(value * 100) / 100 + 'px';
+    // Keep the glass rim at its final size and animate only transform/opacity.
+    // Animating left/top/width/height forces layout on every frame and stutters
+    // badly in mobile emulation and on lower-powered phones.
+    edge.style.left = (x - radius) + 'px';
+    edge.style.top = (y - radius) + 'px';
+    edge.style.width = diameter + 'px';
+    edge.style.height = diameter + 'px';
     const start = reverse
-        ? { left: px(x - radius), top: px(y - radius), width: px(diameter), height: px(diameter), opacity: .82, filter: 'blur(0px) brightness(1)', transform: 'rotate(72deg)' }
-        : { left: px(x), top: px(y), width: '0px', height: '0px', opacity: .96, filter: 'blur(1.5px) brightness(1.35)', transform: 'rotate(0deg)' };
+        ? { opacity: .82, transform: 'rotate(72deg) scale(1)' }
+        : { opacity: .96, transform: 'rotate(0deg) scale(0)' };
     const finish = reverse
-        ? { left: px(x), top: px(y), width: '0px', height: '0px', opacity: 0, filter: 'blur(2px) brightness(1.2)', transform: 'rotate(0deg)' }
-        : { left: px(x - radius), top: px(y - radius), width: px(diameter), height: px(diameter), opacity: 0, filter: 'blur(0px) brightness(1)', transform: 'rotate(72deg)' };
+        ? { opacity: 0, transform: 'rotate(0deg) scale(0)' }
+        : { opacity: 0, transform: 'rotate(72deg) scale(1)' };
 
     const animation = edge.animate([start, finish], {
-        duration: reverse ? 620 : 760,
+        duration: reverse ? 480 : 520,
         easing: reverse ? 'cubic-bezier(.4, 0, .2, 1)' : 'cubic-bezier(.22, 1, .36, 1)',
         fill: 'forwards'
     });
@@ -2817,7 +2821,7 @@ function moveToChatOnMobile() {
         { clipPath: `circle(0px at ${x}px ${y}px)`, borderRadius: '26px' },
         { clipPath: `circle(${radius}px at ${x}px ${y}px)`, borderRadius: '0px' }
     ], {
-        duration: 760,
+        duration: 520,
         easing: 'cubic-bezier(.22, 1, .36, 1)',
         fill: 'forwards'
     });
@@ -2867,7 +2871,7 @@ export function closeChat() {
                     { clipPath: `circle(${radius}px at ${x}px ${y}px)`, borderRadius: '0px' },
                     { clipPath: `circle(0px at ${x}px ${y}px)`, borderRadius: '26px' }
                 ], {
-                    duration: 620,
+                    duration: 480,
                     easing: 'cubic-bezier(.4, 0, .2, 1)',
                     fill: 'forwards'
                 });
