@@ -4,7 +4,7 @@
 import { db, auth } from './config.js';
 import * as DB from './db.js';
 import { getLocalDeviceIdentity } from './offline-keys.js';
-import { doc, getDoc, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+import { doc, getDoc, setDoc, collection, getDocs } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 
 const STORAGE_PREFIX = 'itglobal_seda_recovery_v1_';
 const QR_PREFIX = 'ITGLOBAL_SEDA_RECOVERY_V1|';
@@ -37,10 +37,6 @@ function randomBackupId() {
 
 function storageKey(uid, deviceId) {
     return STORAGE_PREFIX + uid + '_' + deviceId;
-}
-
-function pendingStorageKey(uid, deviceId) {
-    return STORAGE_PREFIX + uid + '_pending_' + deviceId;
 }
 
 function readRecoveryState(uid, deviceId) {
@@ -79,23 +75,7 @@ export async function hasLocalSedaRecoveryKey(uid) {
             ));
             const backup = backupSnap.exists() ? backupSnap.data() : null;
             if (backup?.version === 1 && backup.deviceId === state.deviceId &&
-                backup.backupId === state.backupId) {
-                // A rotation interrupted after the Firestore commit is complete.
-                try { localStorage.removeItem(pendingStorageKey(uid, state.deviceId)); } catch {}
-                return true;
-            }
-
-            // If the browser stopped between staging the new local secret and
-            // replacing the remote document, roll the local state back safely.
-            const pendingRaw = localStorage.getItem(pendingStorageKey(uid, state.deviceId));
-            if (pendingRaw) {
-                const previous = JSON.parse(pendingRaw);
-                if (previous?.deviceId === state.deviceId && previous?.backupId === backup?.backupId) {
-                    localStorage.setItem(storageKey(uid, state.deviceId), JSON.stringify(previous));
-                    localStorage.removeItem(pendingStorageKey(uid, state.deviceId));
-                    return true;
-                }
-            }
+                backup.backupId === state.backupId) return true;
         } catch (error) {
             console.warn('[SEDA recovery] Could not verify configured backup:', error?.code || error);
         }
@@ -226,97 +206,21 @@ export async function createSedaRecoveryQr(uid) {
             }
         }
     }
-    state ||= await getOrCreateRecoveryState(uid, identity.deviceId);
+
+    // One account has one permanent QR KEY. If a cloud backup exists but this
+    // browser does not have its secret, never silently generate a replacement.
+    if (!state) {
+        const remoteBackups = await getDocs(collection(db, 'users', uid, 'seda_recovery_backups'));
+        if (!remoteBackups.empty) {
+            throw new Error('Для этого аккаунта уже существует резервная копия с постоянным QR KEY. Чтобы показать или обновить её, сначала восстановите этот QR на устройстве. Новый QR вместо старого не создаётся.');
+        }
+        state = await getOrCreateRecoveryState(uid, identity.deviceId);
+    }
+
     const counts = await writeEncryptedBackup(uid, state);
     return {
         payload: QR_PREFIX + [uid, state.deviceId, state.backupId, state.secret].join('|'),
         ...counts
-    };
-}
-
-export async function rotateSedaRecoveryQr(uid) {
-    if (!uid || auth.currentUser?.uid !== uid) throw new Error('Войдите в нужный Global ID перед обновлением QR KEY.');
-    const identity = await getLocalDeviceIdentity(uid, true);
-    const previousStates = getConfiguredRecoveryStates(uid);
-
-    // First-time setup has no older secret to revoke.
-    if (!previousStates.length) {
-        return { ...(await createSedaRecoveryQr(uid)), rotated: false, oldBackupRevoked: null };
-    }
-
-    // Never revoke any backup if its historical identity is no longer available.
-    const previousIdentities = await Promise.all(
-        previousStates.map(state => DB.getDeviceIdentity(state.deviceId).catch(() => null))
-    );
-    if (previousIdentities.some(saved => !saved?.privateKey || !saved?.publicKey)) {
-        throw new Error('Безопасно обновить QR KEY нельзя: на этом устройстве отсутствуют некоторые прежние приватные ключи. Сначала восстановите их по старому QR KEY или через собеседника. Существующие резервные копии не изменены.');
-    }
-
-    const backupId = randomBackupId();
-    const nextState = {
-        version: 1,
-        deviceId: identity.deviceId,
-        secret: randomSecret(),
-        backupId
-    };
-    const activeStorageKey = storageKey(uid, identity.deviceId);
-    const pendingKey = pendingStorageKey(uid, identity.deviceId);
-    const previousCurrentState = readRecoveryState(uid, identity.deviceId);
-
-    // Preserve the previous local state until the server confirms the new backup.
-    try {
-        if (previousCurrentState) {
-            localStorage.setItem(pendingKey, JSON.stringify(previousCurrentState));
-        }
-        localStorage.setItem(activeStorageKey, JSON.stringify(nextState));
-    } catch {
-        try {
-            if (previousCurrentState) localStorage.setItem(activeStorageKey, JSON.stringify(previousCurrentState));
-            else localStorage.removeItem(activeStorageKey);
-            localStorage.removeItem(pendingKey);
-        } catch {}
-        throw new Error('Не удалось подготовить новый QR KEY в хранилище устройства. Старые копии не изменены.');
-    }
-
-    let counts;
-    try {
-        // Keep the existing Firestore document path for compatibility with the
-        // current owner-only rules. setDoc replaces its backupId and ciphertext.
-        counts = await writeEncryptedBackup(uid, nextState);
-    } catch (error) {
-        try {
-            if (previousCurrentState) localStorage.setItem(activeStorageKey, JSON.stringify(previousCurrentState));
-            else localStorage.removeItem(activeStorageKey);
-            localStorage.removeItem(pendingKey);
-        } catch {}
-        throw error;
-    }
-
-    try { localStorage.removeItem(pendingKey); } catch {}
-
-    let oldBackupRevoked = true;
-    for (const previous of previousStates) {
-        const oldDocumentId = previous.backupDocId || previous.deviceId;
-        // The current device's legacy document was atomically replaced by the new
-        // backup above. Older device-specific documents need explicit revocation.
-        if (oldDocumentId && oldDocumentId !== identity.deviceId) {
-            try {
-                await deleteDoc(doc(db, 'users', uid, 'seda_recovery_backups', oldDocumentId));
-                if (previous.deviceId !== identity.deviceId) {
-                    try { localStorage.removeItem(storageKey(uid, previous.deviceId)); } catch {}
-                }
-            } catch (error) {
-                oldBackupRevoked = false;
-                console.warn('[SEDA recovery] Old backup could not be revoked:', previous.deviceId, error?.code || error);
-            }
-        }
-    }
-
-    return {
-        payload: QR_PREFIX + [uid, identity.deviceId, nextState.backupId, nextState.secret].join('|'),
-        ...counts,
-        rotated: true,
-        oldBackupRevoked
     };
 }
 
