@@ -1136,7 +1136,7 @@ export async function loadChats(forceRefresh = false) {
     if (navigator.onLine) {
         await mapWithConcurrency(chats, 6, async chat => {
             if (!chat?.uid || chat.isGroup || chat.isChannel) return;
-            const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
+            const chatId = chat.threadId || ('sedaultra_' + [uid, chat.uid].sort().join('_'));
             const sourceThreadMillis = toMillis(chat.lastMessageTime);
             const cachedSummary = directChatSummaryCache.get(chatId);
             if (!forceRefresh && cachedSummary &&
@@ -5506,7 +5506,7 @@ export async function openChatWithContact(contact) {
     // the chat when the marker read/write is slow or temporarily unavailable.
     (async () => {
         try {
-            const chatId = 'sedaultra_' + [uid, contact.uid].sort().join('_');
+            const chatId = chat.threadId || ('sedaultra_' + [uid, contact.uid].sort().join('_'));
             const hideRef = doc(db, 'chat_clears', uid, 'items', chatId);
             const hideSnap = await getDoc(hideRef);
             if (hideSnap.exists() && hideSnap.data().hidden === true) {
