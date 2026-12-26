@@ -17,7 +17,8 @@ import {
 import * as DB from './db.js';
 import { registerOfflineDevice, prefetchOfflineDeviceKeys } from './offline-keys.js';
 import {
-    createSedaRecoveryQr, restoreSedaRecoveryQr, updateSedaRecoveryBackupIfConfigured
+    createSedaRecoveryQr, restoreSedaRecoveryQr, updateSedaRecoveryBackupIfConfigured,
+    hasLocalSedaRecoveryKey
 } from './seda-recovery.js';
 
 import {
@@ -189,6 +190,13 @@ function showAuthScreen() {
     document.getElementById('messengerApp').style.display = 'none';
 }
 
+function maybeShowSedaRecoveryWelcome() {
+    const uid = authState.user?.uid;
+    const modal = document.getElementById('sedaRecoveryWelcomeModal');
+    if (!uid || !modal || hasLocalSedaRecoveryKey(uid)) return;
+    modal.classList.add('active');
+}
+
 function showMessengerScreen() {
     document.getElementById('authForm').style.display = 'none';
     const app = document.getElementById('messengerApp');
@@ -198,6 +206,8 @@ function showMessengerScreen() {
     void app.offsetWidth;
     app.classList.add('interface-enter');
     app.addEventListener('animationend', () => app.classList.remove('interface-enter'), { once: true });
+    // Show the recovery-key reminder only after the messenger itself is visible.
+    setTimeout(maybeShowSedaRecoveryWelcome, 420);
 }
 
 async function handleLoginClick() {
@@ -869,6 +879,25 @@ function bindUIEvents() {
         document.getElementById('settingsModal').classList.remove('active');
     };
     document.getElementById('bottomSettingsBtn')?.addEventListener('click', openSettings);
+
+    document.getElementById('openSedaRecoverySetupBtn')?.addEventListener('click', () => {
+        document.getElementById('sedaRecoveryWelcomeModal')?.classList.remove('active');
+        document.getElementById('bottomSettingsBtn')?.click();
+        setTimeout(() => {
+            document.getElementById('sedaRecoverySection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.getElementById('createSedaRecoveryQrBtn')?.click();
+        }, 320);
+    });
+    document.getElementById('dismissSedaRecoveryWelcomeBtn')?.addEventListener('click', () => {
+        document.getElementById('sedaRecoveryWelcomeModal')?.classList.remove('active');
+    });
+    document.getElementById('toggleSedaRecoveryWelcomeHelpBtn')?.addEventListener('click', event => {
+        const help = document.getElementById('sedaRecoveryWelcomeHelp');
+        if (!help) return;
+        help.hidden = !help.hidden;
+        event.currentTarget.setAttribute('aria-expanded', String(!help.hidden));
+        event.currentTarget.textContent = help.hidden ? 'Что это такое?' : 'Скрыть объяснение';
+    });
 
     function updatePushSettingsUI() {
         const status = document.getElementById('pushPermissionStatus');
