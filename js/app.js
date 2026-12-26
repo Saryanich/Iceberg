@@ -986,7 +986,7 @@ function bindUIEvents() {
             if (status) status.textContent = error?.message || 'Не удалось создать резервную копию SEDA.';
             showToast(error?.message || 'Не удалось создать QR SEDA.', 'error', 6500);
         } finally {
-            if (button) { button.disabled = false; button.textContent = 'Создать QR восстановления'; }
+            if (button) { button.disabled = false; button.textContent = 'Создать QR KEY'; }
         }
     });
 
