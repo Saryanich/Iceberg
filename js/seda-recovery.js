@@ -182,10 +182,13 @@ export async function updateSedaRecoveryBackupIfConfigured(uid) {
 export async function createSedaRecoveryQr(uid) {
     if (!uid || auth.currentUser?.uid !== uid) throw new Error('Войдите в нужный Global ID перед созданием QR.');
     const identity = await getLocalDeviceIdentity(uid, true);
-    const state = await getOrCreateRecoveryState(uid, identity.deviceId);
+    const configured = getConfiguredRecoveryStates(uid);
+    const state = configured.find(item => item.deviceId === identity.deviceId)
+        || configured[0]
+        || await getOrCreateRecoveryState(uid, identity.deviceId);
     const counts = await writeEncryptedBackup(uid, state);
     return {
-        payload: QR_PREFIX + [uid, identity.deviceId, state.backupId, state.secret].join('|'),
+        payload: QR_PREFIX + [uid, state.deviceId, state.backupId, state.secret].join('|'),
         ...counts
     };
 }
@@ -193,10 +196,10 @@ export async function createSedaRecoveryQr(uid) {
 export async function rotateSedaRecoveryQr(uid) {
     if (!uid || auth.currentUser?.uid !== uid) throw new Error('Войдите в нужный Global ID перед обновлением QR KEY.');
     const identity = await getLocalDeviceIdentity(uid, true);
-    const previous = readRecoveryState(uid, identity.deviceId);
+    const previousStates = getConfiguredRecoveryStates(uid);
 
     // First-time setup has no older secret to revoke.
-    if (!previous) {
+    if (!previousStates.length) {
         return { ...(await createSedaRecoveryQr(uid)), rotated: false, oldBackupRevoked: null };
     }
 
@@ -209,23 +212,29 @@ export async function rotateSedaRecoveryQr(uid) {
         backupDocId: identity.deviceId + '_' + backupId
     };
 
-    // Stage a new encrypted copy under a new document ID. The old QR continues
-    // working until the staged copy is committed and the new local secret is saved.
+    // Stage a new encrypted copy under a new document ID. The previous QR
+    // remains valid until the new backup and its local secret are both saved.
     const counts = await writeEncryptedBackup(uid, nextState);
     try {
         localStorage.setItem(storageKey(uid, identity.deviceId), JSON.stringify(nextState));
     } catch {
-        throw new Error('Новая копия создана, но новый QR KEY не удалось сохранить на этом устройстве. Старая копия не удалена.');
+        throw new Error('Новая копия создана, но новый QR KEY не удалось сохранить на этом устройстве. Старые копии не удалены.');
     }
 
     let oldBackupRevoked = true;
-    const oldDocumentId = previous.backupDocId || previous.deviceId;
-    if (oldDocumentId && oldDocumentId !== nextState.backupDocId) {
-        try {
-            await deleteDoc(doc(db, 'users', uid, 'seda_recovery_backups', oldDocumentId));
-        } catch (error) {
-            oldBackupRevoked = false;
-            console.warn('[SEDA recovery] Old backup could not be revoked:', error?.code || error);
+    for (const previous of previousStates) {
+        const oldDocumentId = previous.backupDocId || previous.deviceId;
+        if (oldDocumentId && oldDocumentId !== nextState.backupDocId) {
+            try {
+                await deleteDoc(doc(db, 'users', uid, 'seda_recovery_backups', oldDocumentId));
+            } catch (error) {
+                oldBackupRevoked = false;
+                console.warn('[SEDA recovery] Old backup could not be revoked:', previous.deviceId, error?.code || error);
+            }
+        }
+        if (previous.deviceId !== identity.deviceId) {
+            try { localStorage.removeItem(storageKey(uid, previous.deviceId)); }
+            catch { oldBackupRevoked = false; }
         }
     }
 
