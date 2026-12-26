@@ -161,6 +161,7 @@ async function respondToSedaRecoveryRequest(message, request) {
     const chatId = uiState.currentChatId;
     if (!uid || !message?.senderId || !request ||
         request.v !== 1 || request.targetUid !== uid ||
+        message.senderId !== uiState.currentChat?.uid ||
         request.requesterUid !== message.senderId ||
         request.chatId !== chatId ||
         Number(request.expiresAt) <= Date.now()) {
@@ -653,7 +654,6 @@ async function updateRenderedMessages(area, previousMessages, messages, loadVers
     }
 
     updateSedaRecoveryBanner(area, chatId);
-    updateSedaRecoveryBanner(area, chatId);
     if (wasAtBottom) area.scrollTop = area.scrollHeight;
     bindChatLongPress();
     return true;
@@ -736,6 +736,7 @@ async function renderMessagesSequentially(area, messages, loadVersion, chatId) {
         area.insertBefore(empty, operationRows[0] || null);
     }
 
+    updateSedaRecoveryBanner(area, chatId);
     if (wasAtBottom) area.scrollTop = area.scrollHeight;
     bindChatLongPress();
     return true;
@@ -2373,7 +2374,7 @@ export async function selectChat(chat) {
     }
     closeCurrentSubscriptions();
     const selectionId = ++chatSelectionSequence;
-    const chatId = 'sedaultra_' + [uid, chat.uid].sort().join('_');
+    const chatId = chat.threadId || ('sedaultra_' + [uid, chat.uid].sort().join('_'));
     prefetchOfflineDeviceKeys([chat.uid]).catch(error =>
         console.warn('[SEDA offline] Could not cache peer device keys:', error?.code || error)
     );
@@ -3359,9 +3360,12 @@ async function renderSedaControlMessage(msg, control) {
         }
     } else if (control.kind === 'response') {
         const response = control.payload;
-        if (response?.targetUid === authState.user?.uid && response.status === 'available') {
+        if (response?.targetUid === authState.user?.uid &&
+            response.senderUid === msg.senderId &&
+            msg.senderId === uiState.currentChat?.uid &&
+            response.status === 'available') {
             title.textContent = 'Получена защищённая передача ключей';
-            description.textContent = 'Проверяем подпись контекста и восстанавливаем ключи для этого устройства…';
+            description.textContent = 'Проверяем контекст и восстанавливаем ключи для этого устройства…';
             applySedaRecoveryResponse(uiState.currentChatId, response, msg.id).then(ok => {
                 if (!ok) {
                     description.textContent = 'Не удалось применить переданные ключи. Проверьте, что открыта исходная переписка.';
@@ -3369,7 +3373,10 @@ async function renderSedaControlMessage(msg, control) {
                     description.textContent = 'Ключи восстановлены. История обновляется.';
                 }
             });
-        } else if (response?.targetUid === authState.user?.uid && response.status === 'unavailable') {
+        } else if (response?.targetUid === authState.user?.uid &&
+            response.senderUid === msg.senderId &&
+            msg.senderId === uiState.currentChat?.uid &&
+            response.status === 'unavailable') {
             title.textContent = 'Ключи не найдены';
             description.textContent = 'На устройстве собеседника тоже не осталось ключей этой истории. Старые сообщения восстановить не получится, но можно начать новую защищённую переписку.';
             addAction('Создать новый чат', createNewDirectThreadFromRecovery);
