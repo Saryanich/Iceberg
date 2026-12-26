@@ -74,6 +74,15 @@ async function sendSedaControlMessage(chatId, prefix, payload, preview) {
         replyTo: null,
         reactions: {}
     });
+    // Update shared thread metadata so the other participant sees the request
+    // in the chat list and receives the same notification path as a normal message.
+    const chatContext = {
+        chatId,
+        currentChat: uiState.currentChat,
+        currentGroup: uiState.currentGroup,
+        currentChannel: uiState.currentChannel
+    };
+    void updateChatLastMessage(preview || 'Событие SEDA', chatContext);
     return ref.id;
 }
 
