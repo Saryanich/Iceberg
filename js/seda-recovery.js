@@ -94,9 +94,10 @@ async function importAesKey(secret, usages) {
 }
 
 async function collectBundle(uid) {
-    const [identities, chatKeys] = await Promise.all([
+    const [identities, chatKeys, recoveredMessageKeys] = await Promise.all([
         DB.getAllDeviceIdentities(uid),
-        DB.getAllChatKeys(uid)
+        DB.getAllChatKeys(uid),
+        DB.getAllRecoveredMessageKeys(uid)
     ]);
     return {
         version: 1,
@@ -115,7 +116,13 @@ async function collectBundle(uid) {
             encrypted: item.encrypted === true,
             shared: item.shared === true,
             savedAt: item.savedAt || Date.now()
-        })).filter(item => item.chatId && typeof item.key === 'string' && item.key.startsWith('SEDAKEY:'))
+        })).filter(item => item.chatId && typeof item.key === 'string' && item.key.startsWith('SEDAKEY:')),
+        recoveredMessageKeys: (recoveredMessageKeys || []).map(item => ({
+            chatId: item.chatId,
+            messageId: item.messageId,
+            key: item.key
+        })).filter(item => item.chatId && item.messageId &&
+            typeof item.key === 'string' && item.key.startsWith('SEDAKEY:'))
     };
 }
 
@@ -225,6 +232,19 @@ export async function restoreSedaRecoveryQr(uid, payload) {
         restoredChatKeys++;
     }
 
+    let restoredMessageKeys = 0;
+    const messageKeysByChat = new Map();
+    for (const entry of Array.isArray(bundle.recoveredMessageKeys) ? bundle.recoveredMessageKeys : []) {
+        if (!entry?.chatId || !entry.messageId ||
+            typeof entry.key !== 'string' || !entry.key.startsWith('SEDAKEY:')) continue;
+        const list = messageKeysByChat.get(entry.chatId) || [];
+        list.push({ messageId: entry.messageId, key: entry.key });
+        messageKeysByChat.set(entry.chatId, list);
+    }
+    for (const [chatId, entries] of messageKeysByChat) {
+        restoredMessageKeys += await DB.saveRecoveredMessageKeys(chatId, uid, entries);
+    }
+
     try {
         localStorage.setItem(storageKey(uid, deviceId), JSON.stringify({ version: 1, deviceId, secret, backupId }));
     } catch {
@@ -235,7 +255,7 @@ export async function restoreSedaRecoveryQr(uid, payload) {
     // identities so old per-device SEDA envelopes remain decryptable.
     await getLocalDeviceIdentity(uid, true);
     await updateSedaRecoveryBackupIfConfigured(uid);
-    return { restoredIdentities, restoredChatKeys };
+    return { restoredIdentities, restoredChatKeys, restoredMessageKeys };
 }
 
 export function isSedaRecoveryQr(payload) {
