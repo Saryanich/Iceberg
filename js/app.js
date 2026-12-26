@@ -1080,7 +1080,7 @@ function bindUIEvents() {
             const result = await createSedaRecoveryQr(uid);
             const qrWrap = document.getElementById('sedaRecoveryQrWrap');
             const qrElement = document.getElementById('sedaRecoveryQr');
-            const payloadField = document.getElementById('sedaRecoveryPayload');
+            const payloadField = document.getElementById('sedaRecoveryPayloadText');
             if (!qrElement || typeof QRCode === 'undefined') throw new Error('Генератор QR не загрузился. Обновите страницу и повторите.');
             qrElement.innerHTML = '';
             new QRCode(qrElement, {
@@ -1103,6 +1103,20 @@ function bindUIEvents() {
         }
     });
 
+    document.getElementById('copySedaRecoveryPayloadBtn')?.addEventListener('click', async () => {
+        const payload = document.getElementById('sedaRecoveryPayloadText')?.value || '';
+        if (!payload) return showToast('Сначала создайте QR восстановления.', 'error');
+        try {
+            await navigator.clipboard.writeText(payload);
+            showToast('Код восстановления скопирован. Храните его как пароль.', 'success');
+        } catch {
+            const field = document.getElementById('sedaRecoveryPayloadText');
+            field?.focus();
+            field?.select();
+            showToast('Выделите код и скопируйте его вручную.', 'info');
+        }
+    });
+
     document.getElementById('shareSedaRecoveryQrBtn')?.addEventListener('click', async () => {
         const qrElement = document.getElementById('sedaRecoveryQr');
         const canvas = qrElement?.querySelector('canvas');
@@ -1119,10 +1133,11 @@ function bindUIEvents() {
             if (!blob) throw new Error('Изображение QR не готово. Сначала создайте QR.');
             const file = new File([blob], 'IT-Global-SEDA-Recovery.png', { type: 'image/png' });
             if (navigator.share && navigator.canShare?.({ files: [file] })) {
+                const recoveryPayload = document.getElementById('sedaRecoveryPayloadText')?.value || '';
                 await navigator.share({
                     files: [file],
                     title: 'Восстановление ключей SEDA',
-                    text: 'Резервный QR-код ключей SEDA IT Global. Храните его в личной почте и не пересылайте другим людям.'
+                    text: 'Резервный QR-код ключей SEDA IT Global. Код восстановления ниже равнозначен QR. Сохраните его в своей почте и никому не пересылайте.\\n\\n' + recoveryPayload
                 });
                 if (status) status.textContent = 'Открылось системное меню отправки. Выберите свою почту и отправьте QR себе.';
                 return;
@@ -1138,7 +1153,8 @@ function bindUIEvents() {
             setTimeout(() => URL.revokeObjectURL(url), 30000);
             const email = encodeURIComponent(authState.user?.email || '');
             const subject = encodeURIComponent('Резервный QR-код восстановления SEDA — IT Global');
-            const body = encodeURIComponent('Прикрепите к этому письму скачанный файл IT-Global-SEDA-Recovery.png. Не пересылайте QR другим людям: он позволяет восстановить ключи расшифровки ваших сообщений.');
+            const recoveryPayload = document.getElementById('sedaRecoveryPayloadText')?.value || '';
+            const body = encodeURIComponent('Код восстановления SEDA IT Global (он равнозначен QR-коду):\\n\\n' + recoveryPayload + '\\n\\nСохраните это письмо в личной почте. Код позволяет восстановить ключи расшифровки сообщений. Не пересылайте его другим людям. PNG-файл QR также скачан на устройство и при желании может быть прикреплён к письму.');
             window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
             if (status) status.textContent = 'QR скачан. Прикрепите файл к открытому письму и отправьте его на свою почту.';
         } catch (error) {
