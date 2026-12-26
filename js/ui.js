@@ -298,6 +298,9 @@ async function createNewDirectThreadFromRecovery() {
         showToast('Новый личный чат можно создать только из личной переписки.', 'error');
         return false;
     }
+    if (!window.confirm('Создать новую переписку? Старая история останется в предыдущем чате и не будет перенесена без ключей восстановления.')) {
+        return false;
+    }
 
     try {
         const newChatId = 'sedaultra_' + doc(collection(db, 'messages')).id;
@@ -3637,6 +3640,19 @@ async function renderMessage(msg) {
 
     return div;}
 
+function openSedaRecoverySettings() {
+    const modal = document.getElementById('settingsModal');
+    if (!modal?.classList.contains('active')) {
+        document.getElementById('bottomSettingsBtn')?.click();
+    }
+    setTimeout(() => {
+        const section = document.getElementById('sedaRecoverySection');
+        section?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        section?.classList.add('seda-recovery-section-highlight');
+        setTimeout(() => section?.classList.remove('seda-recovery-section-highlight'), 1400);
+    }, 180);
+}
+
 function updateSedaRecoveryBanner(area, chatId) {
     if (!area || uiState.currentChatId !== chatId) return;
     let banner = area.querySelector('.seda-recovery-banner');
@@ -3651,22 +3667,49 @@ function updateSedaRecoveryBanner(area, chatId) {
     if (!banner) {
         banner = document.createElement('div');
         banner.className = 'seda-recovery-banner';
+
         const title = document.createElement('strong');
         title.textContent = 'Не хватает ключей для расшифровки';
+
         const description = document.createElement('p');
-        description.textContent = 'Можно запросить ключи у собеседника. Они будут переданы только этому устройству по защищённому каналу.';
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'seda-recovery-banner-action';
-        button.textContent = 'Восстановить у собеседника';
-        button.addEventListener('click', async () => {
-            button.disabled = true;
-            button.textContent = 'Отправляем запрос…';
+        description.textContent = 'Выберите способ восстановления. QR KEY постоянный — его не нужно создавать заново.';
+
+        const actions = document.createElement('div');
+        actions.className = 'seda-recovery-banner-actions';
+
+        const peerButton = document.createElement('button');
+        peerButton.type = 'button';
+        peerButton.className = 'seda-recovery-banner-action';
+        peerButton.textContent = 'Через собеседника';
+        peerButton.addEventListener('click', async () => {
+            peerButton.disabled = true;
+            peerButton.textContent = 'Отправляем запрос…';
             const sent = await requestSedaChatRecovery(chatId);
-            button.disabled = !sent;
-            button.textContent = sent ? 'Запрос отправлен' : 'Повторить запрос';
+            peerButton.disabled = false;
+            peerButton.textContent = sent ? 'Запрос отправлен' : 'Повторить запрос';
         });
-        banner.append(title, description, button);
+
+        const qrButton = document.createElement('button');
+        qrButton.type = 'button';
+        qrButton.className = 'seda-recovery-banner-action';
+        qrButton.textContent = 'По QR KEY';
+        qrButton.addEventListener('click', openSedaRecoverySettings);
+
+        const newChatButton = document.createElement('button');
+        newChatButton.type = 'button';
+        newChatButton.className = 'seda-recovery-banner-action seda-recovery-new-chat-action';
+        newChatButton.textContent = 'Создать новый чат';
+        newChatButton.addEventListener('click', async () => {
+            newChatButton.disabled = true;
+            const oldLabel = newChatButton.textContent;
+            newChatButton.textContent = 'Создаём чат…';
+            const created = await createNewDirectThreadFromRecovery();
+            newChatButton.disabled = false;
+            newChatButton.textContent = created ? 'Новый чат создан' : oldLabel;
+        });
+
+        actions.append(peerButton, qrButton, newChatButton);
+        banner.append(title, description, actions);
     }
     area.prepend(banner);
 }
