@@ -192,7 +192,7 @@ async function respondToSedaRecoveryRequest(message, request) {
                 expiresAt: Date.now() + 15 * 60 * 1000
             }, 'Ключи для восстановления не найдены');
             showToast('На этом устройстве ключи этой истории тоже не найдены.', 'warning', 5500);
-            return false;
+            return true;
         }
 
         bundle.requestId = request.requestId;
