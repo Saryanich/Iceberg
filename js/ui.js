@@ -3011,6 +3011,7 @@ async function showIncomingMessageIsland(threadId, threadData, uid) {
         island.classList.add('is-leaving');
         const chat = {
             uid: peerUid,
+            threadId,
             globalId: contact.globalId || '',
             nickname: contact.nickname || '',
             email: contact.email || '',
