@@ -3,7 +3,7 @@ import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https:/
 import { doc, getDoc, updateDoc, setDoc, collection, query, where, getDocs, getDocFromServer, serverTimestamp, arrayUnion, arrayRemove, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { sha256Hex } from './crypto.js';
 import { cleanupPush } from './push.js';
- 
+
 const AUTH_CACHE_KEY = 'iceberg_auth_cache_v1';
 const BRUTE_FORCE_KEY = 'iceberg_bruteforce_v1';
 const RATE_LIMIT_KEY = 'iceberg_ratelimit_v1';
