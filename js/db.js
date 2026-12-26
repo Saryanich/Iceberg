@@ -318,9 +318,11 @@ export async function setCachedDeviceDirectory(uid, devices) {
 // ===================================================================
 // SEDA КЛЮЧИ
 // ===================================================================
-export async function saveChatKey(chatId, key, encrypted = false, shared = false) {
+export async function saveChatKey(chatId, key, encrypted = false, shared = false, ownerUid = null) {
+    const previous = await cacheGet(STORES.chatKeys, chatId);
     return await cachePut(STORES.chatKeys, {
         chatId, key, encrypted, shared: !!shared,
+        ownerUid: ownerUid || previous?.ownerUid || null,
         savedAt: Date.now()
     });
 }
