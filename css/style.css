@@ -6580,335 +6580,151 @@ button:disabled,
 .settings-icon { display: inline-grid; place-items: center; flex: 0 0 20px; width: 20px; height: 20px; line-height: 0; }
 .settings-icon .ig-icon { display: block; width: 19px; height: 19px; min-width: 0; min-height: 0; }
 
-
-/* Iceberg winter theme: decorations stay inside the conversation, never over controls. */
-.new-year-snow {
-    position: fixed;
-    inset: 0;
-    z-index: 8996;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity .25s ease, visibility .25s ease;
-}
-body.new-year-active .new-year-snow { opacity: 1; visibility: visible; }
-
-.chat-screen {
-    position: relative;
-    isolation: isolate;
-}
-
-/* This is a real row between the chat header and message history, not a viewport overlay. */
-.new-year-desktop-decor {
-    display: none;
-    position: relative;
-    flex: 0 0 clamp(30px, 3.2vw, 42px);
-    width: 100%;
-    height: clamp(30px, 3.2vw, 42px);
-    box-sizing: border-box;
-    overflow: hidden;
-    pointer-events: none;
-    z-index: 2;
-    border-bottom: 1px solid rgba(178, 222, 245, .12);
-    background: linear-gradient(180deg, rgba(178, 224, 248, .075), rgba(90, 150, 190, .018));
-}
-body.new-year-active .new-year-desktop-decor { display: block; }
-
-.new-year-garland {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    filter: drop-shadow(0 1px 2px rgba(195, 230, 250, .22));
-}
-.new-year-wire-shadow {
-    fill: none;
-    stroke: rgba(15, 34, 50, .48);
-    stroke-width: 5;
-    stroke-linecap: round;
-}
-.new-year-wire {
-    fill: none;
-    stroke: #c9b276;
-    stroke-width: 2.4;
-    stroke-linecap: round;
-    filter: drop-shadow(0 0 2px rgba(255, 225, 160, .32));
-}
-.new-year-lights circle {
-    transform-box: fill-box;
-    transform-origin: center;
-    filter: drop-shadow(0 0 2px currentColor);
-    animation: none;
-}
-
-/* The tree sits behind the chat content and above the composer, never over its controls. */
-.new-year-tree {
-    display: none;
-    position: absolute;
-    right: clamp(12px, 2.5vw, 34px);
-    bottom: clamp(68px, 9vh, 88px);
-    width: clamp(112px, 11vw, 164px);
-    height: clamp(164px, 18vw, 224px);
-    opacity: .20;
-    filter: drop-shadow(0 4px 7px rgba(5, 24, 38, .3));
-    pointer-events: none;
-    z-index: 0;
-}
-body.new-year-active .new-year-tree { display: block; }
-.tree-layer {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 0;
-    height: 0;
-    border-left: solid transparent;
-    border-right: solid transparent;
-    border-bottom: solid #167447;
-    filter: none;
-}
-.tree-layer-one {
-    top: 34px;
-    border-left-width: 42px;
-    border-right-width: 42px;
-    border-bottom-width: 78px;
-    border-bottom-color: #238d55;
-}
-.tree-layer-two {
-    top: 75px;
-    border-left-width: 65px;
-    border-right-width: 65px;
-    border-bottom-width: 105px;
-    border-bottom-color: #167b49;
-}
-.tree-layer-three {
-    top: 126px;
-    border-left-width: 88px;
-    border-right-width: 88px;
-    border-bottom-width: 112px;
-    border-bottom-color: #0f653c;
-}
-.tree-trunk {
-    position: absolute;
-    left: calc(50% - 12px);
-    bottom: 0;
-    width: 24px;
-    height: 36px;
-    border-radius: 3px 3px 6px 6px;
-    background: linear-gradient(90deg, #633a22, #a66b3c, #633a22);
-}
-.tree-star {
-    position: absolute;
-    top: 0;
-    left: calc(50% - 15px);
-    z-index: 5;
-    color: #ffe27b;
-    font-size: 31px;
-    line-height: 1;
-    text-shadow: 0 0 6px rgba(255, 226, 123, .55);
-}
-.tree-bauble {
-    position: absolute;
-    z-index: 4;
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, .65);
-    box-shadow: 0 0 3px currentColor;
-}
-.bauble-one { top: 76px; left: 43%; background: #ff5367; color: #ff5367; }
-.bauble-two { top: 111px; left: 62%; background: #72c8ff; color: #72c8ff; }
-.bauble-three { top: 151px; left: 31%; background: #ffdf69; color: #ffdf69; }
-.bauble-four { top: 184px; left: 70%; background: #ff668e; color: #ff668e; }
-.bauble-five { top: 93px; left: 25%; background: #75e6ad; color: #75e6ad; }
-.bauble-six { top: 139px; left: 51%; background: #ff668e; color: #ff668e; }
-.bauble-seven { top: 190px; left: 39%; background: #75caff; color: #75caff; }
-.bauble-eight { top: 218px; left: 57%; background: #ffdf69; color: #ffdf69; }
-.bauble-nine { top: 239px; left: 22%; background: #ff5367; color: #ff5367; }
-
-/* Cold glass and frost: subtle surfaces, clear text, no expensive blur filters. */
-body.new-year-active .sidebar,
-body.new-year-active .chat-header,
-body.new-year-active .chat-input-area,
-body.new-year-active .bottom-navigation,
-body.new-year-active .chat-item,
-body.new-year-active .modal-content,
-body.new-year-active .settings-section {
-    border-color: rgba(183, 222, 244, .2);
-    background-image: linear-gradient(135deg, rgba(210, 241, 255, .075), transparent 48%, rgba(108, 174, 211, .045));
-    box-shadow: inset 0 1px 0 rgba(244, 251, 255, .10), inset 0 -1px 0 rgba(119, 177, 208, .07);
-}
-body.new-year-active .chat-header {
-    background-color: color-mix(in srgb, var(--bg-secondary) 91%, #b9e6ff 9%);
-}
-body.new-year-active .messages-area {
-    position: relative;
-    z-index: 1;
-    background-image:
-        radial-gradient(ellipse at 10% 0%, rgba(190, 230, 250, .075), transparent 44%),
-        linear-gradient(145deg, rgba(180, 224, 246, .025), transparent 60%);
-}
-body.new-year-active .chat-input-area {
-    position: relative;
-    z-index: 4;
-    background-color: color-mix(in srgb, var(--bg-secondary) 90%, #b9e6ff 10%);
-    border-top-color: rgba(192, 230, 250, .24);
-}
-body.new-year-active .chat-input {
-    background-color: color-mix(in srgb, var(--bg-surface) 92%, #c8efff 8%);
-    border-color: rgba(194, 230, 250, .2);
-    box-shadow: inset 0 1px 2px rgba(235, 249, 255, .07);
-}
-body.new-year-active .message-received {
-    background-image: linear-gradient(145deg, rgba(205, 239, 255, .10), rgba(108, 165, 202, .035));
-    border: 1px solid rgba(198, 231, 250, .13);
-}
-body.new-year-active .message-sent {
-    background-image: linear-gradient(145deg, rgba(226, 246, 255, .15), rgba(120, 190, 230, .08));
-    border: 1px solid rgba(221, 242, 255, .17);
-}
-body.new-year-active .chat-item,
-body.new-year-active .bottom-navigation .tab {
-    outline: 1px solid rgba(193, 231, 250, .075);
-    outline-offset: -1px;
-}
-body.new-year-active .chat-icon-btn,
-body.new-year-active .chat-send,
-body.new-year-active .btn-icon,
-body.new-year-active .chat-menu-trigger,
-body.new-year-active .plus-btn,
-body.new-year-active .btn,
-body.new-year-active .bottom-navigation .tab,
-body.new-year-active .plus-menu-item,
-body.new-year-active .chat-reaction,
-body.new-year-active .action-btn {
-    outline: 1px solid rgba(207, 238, 255, .18);
-    outline-offset: -1px;
-}
-body.new-year-active .chat-send,
-body.new-year-active .btn-primary,
-body.new-year-active .bottom-navigation .tab.nav-find-contact .nav-plus {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 3px 10px rgba(70, 145, 190, .18);
-}
-
-/* Small raised snow caps on controls. Their hit areas and labels remain unobstructed. */
-body.new-year-active button,
-body.new-year-active .btn,
-body.new-year-active [role="button"] {
-    position: relative;
-    overflow: visible;
-}
-body.new-year-active button::before,
-body.new-year-active .btn::before,
-body.new-year-active [role="button"]::before {
-    content: "";
-    position: absolute;
-    top: -2px;
-    left: clamp(4px, 12%, 12px);
-    width: clamp(16px, 54%, 62px);
-    height: 5px;
-    border-radius: 2px 4px 7px 5px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, .98), rgba(207, 235, 250, .88));
-    box-shadow: 0 1px 2px rgba(220, 244, 255, .5);
-    opacity: .9;
-    pointer-events: none;
-    z-index: 2;
-}
-
-@media (max-width: 768px) {
-    .new-year-desktop-decor {
-        flex-basis: 30px;
-        height: 30px;
-    }
-    .new-year-tree { display: none !important; }
-    body.new-year-active .new-year-desktop-decor { display: block; }
-}
-@media (prefers-reduced-motion: reduce) {
-    .new-year-snow { transition: none !important; }
-    .new-year-lights circle { animation: none !important; }
-}
-
-
-/* Hard state gate: no seasonal layer remains visible when the mode is off. */
-body:not(.new-year-active) #newYearSnow,
-body:not(.new-year-active) #newYearDesktopDecor,
-body:not(.new-year-active) #chatScreen .new-year-tree,
-#newYearSnow[hidden],
-#newYearDesktopDecor[hidden],
-#chatScreen .new-year-tree[hidden] {
-    display: none !important;
-    opacity: 0 !important;
-    visibility: hidden !important;
-}
-body.new-year-active #newYearSnow:not([hidden]) {
-    display: block !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-}
-body.new-year-active #newYearDesktopDecor:not([hidden]) {
-    display: block !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-}
-body.new-year-active #chatScreen .new-year-tree:not([hidden]) {
-    display: block !important;
-    opacity: .20;
-    visibility: visible !important;
-}
-
-/* More visible raised snow caps on interface controls. */
-body.new-year-active .chat-screen button,
-body.new-year-active .sidebar button,
-body.new-year-active .modal-content button,
-body.new-year-active .plus-menu button,
-body.new-year-active .bottom-navigation .tab,
-body.new-year-active .user-profile button {
-    position: relative;
-    overflow: visible;
-    isolation: isolate;
-    border-color: rgba(209, 239, 255, .28);
-    box-shadow:
-        inset 0 1px 0 rgba(255,255,255,.25),
-        inset 0 -1px 0 rgba(145,196,225,.12),
-        0 2px 6px rgba(2,18,32,.12);
-}
-body.new-year-active .chat-screen button::before,
-body.new-year-active .sidebar button::before,
-body.new-year-active .modal-content button::before,
-body.new-year-active .plus-menu button::before,
-body.new-year-active .bottom-navigation .tab::before,
-body.new-year-active .user-profile button::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 7px;
-    width: clamp(18px, 48%, 58px);
-    max-width: calc(100% - 14px);
-    height: 7px;
-    border-radius: 0 0 7px 5px;
-    clip-path: polygon(0 42%, 10% 18%, 24% 28%, 42% 0, 57% 23%, 72% 8%, 86% 30%, 100% 38%, 96% 100%, 4% 100%);
+/* ICEBERG — clean, theme-driven surfaces.
+   No seasonal overlays, textures or decorative pseudo-elements. */
+body.theme-midnight {
+    --bg-primary: #080d1c;
+    --bg-secondary: #101b30;
+    --bg-surface: #1a2a43;
+    --bg-card: #101c31;
+    --text-primary: #f3f6ff;
+    --text-secondary: #b1bfd5;
+    --text-muted: #8292ad;
+    --border: rgba(151, 177, 224, .20);
+    --accent: #9ab8ff;
+    --accent-dark: #6f91df;
+    --success: #55c98b;
+    --danger: #ff737d;
+    --warning: #ffbe62;
+    --message-sent: linear-gradient(135deg, #426db7, #628ddd);
+    --message-received: #172941;
+    --hover: #203552;
+    --seda-accent: #b69af7;
+    --glow: rgba(120, 155, 255, .25);
+    color-scheme: dark;
+    color: var(--text-primary);
     background:
-        radial-gradient(ellipse at 42% 0%, #fff 0%, rgba(245,252,255,.98) 42%, transparent 76%),
-        linear-gradient(180deg, #f8fdff 0%, #dff3ff 58%, #b8d8eb 100%);
-    box-shadow: 0 2px 3px rgba(205,235,250,.58);
-    opacity: .98;
-    pointer-events: none;
-    z-index: 3;
+        radial-gradient(ellipse at 12% 0%, rgba(53, 83, 160, .24), transparent 42%),
+        linear-gradient(145deg, #080d1c, #101b30 58%, #090d1b);
 }
-body.new-year-active .chat-screen button:disabled::before,
-body.new-year-active .sidebar button:disabled::before,
-body.new-year-active .modal-content button:disabled::before {
-    opacity: .45;
+
+body.theme-graphite {
+    --bg-primary: #111419;
+    --bg-secondary: #1d2229;
+    --bg-surface: #2b313a;
+    --bg-card: #20262f;
+    --text-primary: #f2f4f7;
+    --text-secondary: #c0c9d4;
+    --text-muted: #929eac;
+    --border: rgba(210, 220, 235, .16);
+    --accent: #c3d0e2;
+    --accent-dark: #8fa3bd;
+    --success: #65c995;
+    --danger: #ff7b82;
+    --warning: #f6bd68;
+    --message-sent: linear-gradient(135deg, #56677e, #74879e);
+    --message-received: #292f38;
+    --hover: #353d48;
+    --seda-accent: #b6a1e8;
+    --glow: rgba(180, 195, 215, .20);
+    color-scheme: dark;
+    color: var(--text-primary);
+    background:
+        radial-gradient(ellipse at 90% 0%, rgba(120, 145, 175, .13), transparent 42%),
+        linear-gradient(145deg, #111419, #202630);
 }
-body.new-year-active .chat-screen button:focus-visible,
-body.new-year-active .sidebar button:focus-visible,
-body.new-year-active .modal-content button:focus-visible {
-    outline-color: rgba(207,239,255,.75);
+
+body.theme-aurora {
+    --bg-primary: #081a20;
+    --bg-secondary: #0e292f;
+    --bg-surface: #173a3e;
+    --bg-card: #102c31;
+    --text-primary: #f2fbf8;
+    --text-secondary: #bfded7;
+    --text-muted: #91b9b0;
+    --border: rgba(113, 225, 201, .22);
+    --accent: #79e0c6;
+    --accent-dark: #39b99d;
+    --success: #70d7a2;
+    --danger: #ff8189;
+    --warning: #ffd078;
+    --message-sent: linear-gradient(135deg, #187e70, #279f8a);
+    --message-received: #14363a;
+    --hover: #1b4548;
+    --seda-accent: #c1a8ff;
+    --glow: rgba(80, 215, 185, .24);
+    color-scheme: dark;
+    color: var(--text-primary);
+    background:
+        radial-gradient(ellipse at 8% 5%, rgba(51, 185, 156, .22), transparent 40%),
+        radial-gradient(ellipse at 90% 90%, rgba(132, 95, 208, .16), transparent 42%),
+        #081a20;
 }
-@media (max-width: 768px) {
-    body.new-year-active #chatScreen .new-year-tree:not([hidden]) {
-        display: none !important;
+
+/* The chat header and composer must follow the selected theme on desktop and mobile. */
+#chatScreen .chat-header,
+#chatScreen .chat-input-area {
+    background: var(--bg-secondary) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border) !important;
+}
+#chatScreen .chat-header {
+    border-bottom: 1px solid var(--border) !important;
+}
+#chatScreen .chat-info h3 {
+    color: var(--text-primary) !important;
+}
+#chatScreen .chat-info p {
+    color: var(--text-secondary) !important;
+}
+#chatScreen .chat-input-area {
+    border-top: 1px solid var(--border) !important;
+}
+#chatScreen .chat-input {
+    background: var(--bg-surface) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border) !important;
+    caret-color: var(--accent) !important;
+}
+#chatScreen .chat-input::placeholder {
+    color: var(--text-muted) !important;
+    opacity: 1;
+}
+#chatScreen .chat-icon-btn,
+#chatScreen .header-buttons .btn-icon:not(.danger):not(.warning):not(.seda) {
+    background: var(--bg-surface) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border) !important;
+}
+#chatScreen .chat-send {
+    background: linear-gradient(135deg, var(--accent), var(--accent-dark)) !important;
+    color: #fff !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 70%, white 30%) !important;
+}
+#chatScreen .messages-area {
+    background-color: var(--bg-primary) !important;
+    color: var(--text-primary) !important;
+}
+#chatScreen .message-bubble.message-received {
+    background: var(--message-received) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border) !important;
+}
+#chatScreen .message-bubble.message-sent {
+    background: var(--message-sent) !important;
+    color: #fff !important;
+    border-color: color-mix(in srgb, var(--accent) 55%, white 45%) !important;
+}
+#chatScreen .message-received .message-time {
+    color: var(--text-muted) !important;
+}
+#chatScreen .message-sent .message-time {
+    color: rgba(255, 255, 255, .82) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body,
+    body * {
+        transition-duration: .01ms !important;
     }
 }
