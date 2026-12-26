@@ -6,7 +6,7 @@ class Button extends Container {
     const type = options.type || 'rounded' // "rounded", "circle", or "pill"
     const warp = options.warp !== undefined ? options.warp : false // Center warping disabled by default
     const tintOpacity = options.tintOpacity !== undefined ? options.tintOpacity : 0.2
-
+ 
     // Call parent constructor (border radius will be set in setSizeFromText)
     super({
       borderRadius: fontSize,
