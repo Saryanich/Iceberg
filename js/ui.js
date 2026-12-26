@@ -3655,7 +3655,8 @@ function openSedaRecoverySettings() {
 
 function updateSedaRecoveryBanner(area, chatId) {
     if (!area || uiState.currentChatId !== chatId) return;
-    let banner = area.querySelector('.seda-recovery-banner');
+    const host = area.parentElement || area;
+    let banner = host.querySelector(':scope > .seda-recovery-banner');
     const hasUnavailableMessages = !!area.querySelector('.message-bubble[data-seda-unavailable="true"]');
     const isDirectChat = !!uiState.currentChat?.uid && !uiState.currentGroup && !uiState.currentChannel;
 
@@ -3711,7 +3712,7 @@ function updateSedaRecoveryBanner(area, chatId) {
         actions.append(peerButton, qrButton, newChatButton);
         banner.append(title, description, actions);
     }
-    area.prepend(banner);
+    host.insertBefore(banner, area);
 }
 
 function getConversationRecipientUids(context) {
