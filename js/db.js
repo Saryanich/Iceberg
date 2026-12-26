@@ -295,8 +295,13 @@ export async function getAllDeviceIdentities(uid) {
     return (entries || []).filter(entry => entry && (!uid || entry.uid === uid));
 }
 
-export async function getAllChatKeys() {
-    return await tx(STORES.chatKeys, 'readonly', store => store.getAll());
+export async function getAllChatKeys(uid = null) {
+    const entries = await tx(STORES.chatKeys, 'readonly', store => store.getAll());
+    if (!uid) return entries || [];
+    return (entries || []).filter(entry =>
+        entry?.ownerUid === uid ||
+        (!entry?.ownerUid && String(entry?.chatId || '').split('_').includes(uid))
+    );
 }
 
 export async function deleteDeviceIdentity(deviceId) {
