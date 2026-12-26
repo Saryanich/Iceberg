@@ -3685,85 +3685,203 @@ export async function toggleVoiceRecording() {
         sedaEnabled: uiState.sedaSessionReady,
         sedaKey: uiState.currentChatKey
     };
-    if (uiState.currentChannel && !uiState.currentChannel.isAdmin) {
+    if (!chatContext.chatId) return;
+
+    if (chatContext.currentChannel && !chatContext.currentChannel.isAdmin) {
         showToast('❌ Только администраторы', 'error');
         return;
     }
-    const btn = document.getElementById('voiceBtn');
 
+    const btn = document.getElementById('voiceBtn');
     if (uiState.recording) {
-        uiState.mediaRecorder?.stop();
+        try {
+            if (uiState.mediaRecorder && uiState.mediaRecorder.state !== 'inactive') {
+                uiState.mediaRecorder.stop();
+            }
+        } catch (error) {
+            console.warn('[Voice] Не удалось остановить запись:', error);
+        }
         uiState.recording = false;
-        btn.classList.remove('recording');
-        btn.replaceChildren(icebergIcon('mic', 21));
+        btn?.classList.remove('recording');
+        btn?.replaceChildren(icebergIcon('mic', 21));
         return;
     }
 
     if (!checkRateLimit(uiState.mediaTimes, RATE_LIMIT.media.count, RATE_LIMIT.media.windowMs)) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        showToast('Запись голосовых не поддерживается этим браузером.', 'error', 5000);
+        return;
+    }
 
+    let stream = null;
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        uiState.recordedChunks = [];
-        uiState.mediaRecorder = new MediaRecorder(stream);
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 
-        uiState.mediaRecorder.ondataavailable = (e) => {
-            if (e.data.size > 0) uiState.recordedChunks.push(e.data);
+        // Chromium commonly records WebM/Opus; Safari and iOS commonly use MP4/AAC.
+        // Never relabel one container as another: the actual MIME type is stored
+        // inside the C2A metadata and is used again when the recipient plays it.
+        const preferredMimeTypes = [
+            'audio/webm;codecs=opus',
+            'audio/webm',
+            'audio/mp4;codecs=mp4a.40.2',
+            'audio/mp4',
+            'audio/ogg;codecs=opus',
+            'audio/ogg'
+        ];
+        let recorderOptions = {};
+        if (typeof MediaRecorder.isTypeSupported === 'function') {
+            const supportedMimeType = preferredMimeTypes.find(type => {
+                try { return MediaRecorder.isTypeSupported(type); }
+                catch { return false; }
+            });
+            if (supportedMimeType) recorderOptions = { mimeType: supportedMimeType };
+        }
+
+        const recorder = new MediaRecorder(stream, recorderOptions);
+        const recordedChunks = [];
+        uiState.recordedChunks = recordedChunks;
+        uiState.mediaRecorder = recorder;
+
+        recorder.ondataavailable = event => {
+            if (event.data?.size > 0) recordedChunks.push(event.data);
         };
 
-        uiState.mediaRecorder.onstop = async () => {
-            stream.getTracks().forEach(t => t.stop());
-            if (!uiState.recordedChunks.length) return;
-            const blob = new Blob(uiState.recordedChunks, { type: 'audio/webm' });
-            if (blob.size > 2 * 1024 * 1024) {
-                showToast('Голосовое слишком длинное', 'error');
+        recorder.onerror = event => {
+            console.error('[Voice] Ошибка MediaRecorder:', event?.error || event);
+            uiState.recording = false;
+            btn?.classList.remove('recording');
+            btn?.replaceChildren(icebergIcon('mic', 21));
+            stream?.getTracks().forEach(track => track.stop());
+            showToast('Ошибка записи голосового сообщения.', 'error', 5000);
+        };
+
+        recorder.onstop = async () => {
+            stream?.getTracks().forEach(track => track.stop());
+            if (uiState.mediaRecorder === recorder) uiState.mediaRecorder = null;
+            uiState.recording = false;
+            btn?.classList.remove('recording');
+            btn?.replaceChildren(icebergIcon('mic', 21));
+
+            const chunks = recordedChunks.filter(chunk => chunk?.size > 0);
+            if (!chunks.length) {
+                showToast('Запись пустая. Попробуйте ещё раз.', 'error');
                 return;
             }
-            const reader = new FileReader();
-            reader.onload = async () => {
-                try {
-                    const dataUrl=reader.result;let mediaEncrypted=false;if(isEncryptedConversation(chatContext)){await uploadEncryptedDirectAttachment(chatContext,await dataUrlToBlob(dataUrl),'audio','voice.webm','🎤 Голосовое');return;}
-                    const preview = '🎤 Голосовое';
-                    const pendingSyncId = queueDirectChatSync(chatContext, preview);
-                    const writePromise = addDoc(collection(db, 'messages', chatContext.chatId, 'msgs'), {
-                        text: '',
-                        senderId: authState.user.uid,
-                        senderName: authState.userData.nickname,
-                        timestamp: serverTimestamp(),
-                        read: false,
-                        encrypted: false,
-                        mediaEncrypted,
-                        type: 'audio',
-                        media: dataUrl,
-                        fileName: 'voice.webm',
-                        fileSize: blob.size,
-                        replyTo: uiState.replyTo || null,
-                        reactions: {}
-                    });
-                    cancelReply();
-                    if (!navigator.onLine) showToast('Нет сети — голосовое ожидает отправки', 'info', 3500);
-                    writePromise.then(async () => {
-                        const ok = await updateChatLastMessage(preview, chatContext);
-                        if (ok) removePendingChatSync(pendingSyncId);
-                    }).catch((e) => {
-                        removePendingChatSync(pendingSyncId);
-                        console.error('[Voice] Не удалось сохранить сообщение:', e);
-                        showToast('Не удалось отправить голосовое. Проверьте подключение и права Firestore.', 'error', 4000);
-                    });
-                } catch (e) {
-                    console.error(e);
-                    showToast('❌ Ошибка отправки', 'error');
-                }
+
+            const reportedMimeType = recorder.mimeType || chunks.find(chunk => chunk.type)?.type || 'audio/webm';
+            const audioMimeType = String(reportedMimeType).split(';')[0].trim().toLowerCase();
+            const extensionByMime = {
+                'audio/webm': 'webm',
+                'audio/mp4': 'm4a',
+                'audio/aac': 'aac',
+                'audio/ogg': 'ogg',
+                'audio/mpeg': 'mp3',
+                'audio/wav': 'wav',
+                'audio/x-wav': 'wav',
+                'audio/3gpp': '3gp'
             };
-            reader.readAsDataURL(blob);
+            const extension = extensionByMime[audioMimeType] || 'audio';
+            const blob = new Blob(chunks, { type: audioMimeType });
+
+            if (!blob.size) {
+                showToast('Браузер не вернул данные голосовой записи.', 'error');
+                return;
+            }
+            if (blob.size > 2 * 1024 * 1024) {
+                showToast('Голосовое слишком длинное (максимум 2 МиБ).', 'error');
+                return;
+            }
+
+            const preview = '🎤 Голосовое';
+            if (isEncryptedConversation(chatContext)) {
+                const indicator = showOperationIndicator(chatContext.chatId, 'Подготовка голосового для SEDA…');
+                try {
+                    updateOperationIndicator(indicator, 'Шифрование голосового SEDA…', formatBytes(blob.size));
+                    await uploadEncryptedDirectAttachment(
+                        chatContext,
+                        blob,
+                        'audio',
+                        'voice.' + extension,
+                        preview,
+                        (done, total) => {
+                            updateOperationIndicator(
+                                indicator,
+                                'Передача частей SEDA Attachments…',
+                                done + ' / ' + total
+                            );
+                        }
+                    );
+                    removeOperationIndicator(indicator);
+                    showToast('🎤 Голосовое отправлено через SEDA Attachments Lite', 'success', 4500);
+                } catch (error) {
+                    console.error('[Voice][SEDA Attachments Lite] Не удалось отправить голосовое:', error);
+                    const detail = String(error?.message || error || 'Неизвестная ошибка').slice(0, 220);
+                    updateOperationIndicator(indicator, 'Не удалось отправить голосовое', detail);
+                    showToast('Не удалось отправить голосовое через SEDA: ' + detail, 'error', 8000);
+                    setTimeout(() => removeOperationIndicator(indicator), 5000);
+                }
+                return;
+            }
+
+            // Legacy non-SEDA fallback for messages outside an encrypted conversation.
+            try {
+                const dataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = () => reject(reader.error || new Error('Не удалось прочитать голосовую запись'));
+                    reader.onabort = () => reject(new Error('Чтение голосовой записи отменено'));
+                    reader.readAsDataURL(blob);
+                });
+
+                const pendingSyncId = queueDirectChatSync(chatContext, preview);
+                const writePromise = addDoc(collection(db, 'messages', chatContext.chatId, 'msgs'), {
+                    text: '',
+                    senderId: authState.user.uid,
+                    senderName: authState.userData?.nickname || authState.userData?.globalId || 'Пользователь',
+                    timestamp: serverTimestamp(),
+                    read: false,
+                    encrypted: false,
+                    mediaEncrypted: false,
+                    type: 'audio',
+                    media: dataUrl,
+                    fileName: 'voice.' + extension,
+                    fileSize: blob.size,
+                    replyTo: uiState.currentChatId === chatContext.chatId ? (uiState.replyTo || null) : null,
+                    reactions: {}
+                });
+
+                if (uiState.currentChatId === chatContext.chatId) cancelReply();
+                if (!navigator.onLine) showToast('Нет сети — голосовое ожидает отправки', 'info', 3500);
+
+                writePromise.then(async () => {
+                    const synced = await updateChatLastMessage(preview, chatContext);
+                    if (synced) removePendingChatSync(pendingSyncId);
+                }).catch(error => {
+                    removePendingChatSync(pendingSyncId);
+                    console.error('[Voice] Не удалось сохранить сообщение:', error);
+                    showToast('Не удалось отправить голосовое. Проверьте подключение и права Firestore.', 'error', 5000);
+                });
+            } catch (error) {
+                console.error('[Voice] Ошибка подготовки голосового:', error);
+                showToast('Не удалось подготовить голосовое: ' + (error?.message || 'ошибка чтения'), 'error', 6000);
+            }
         };
 
-        uiState.mediaRecorder.start();
+        recorder.start();
         uiState.recording = true;
-        btn.classList.add('recording');
-        btn.textContent = '⏹';
+        btn?.classList.add('recording');
+        if (btn) btn.textContent = '⏹';
         showToast('🎤 Запись...');
-    } catch (e) {
-        showToast('Нет доступа к микрофону', 'error');
+    } catch (error) {
+        stream?.getTracks().forEach(track => track.stop());
+        uiState.recording = false;
+        if (uiState.mediaRecorder?.state === 'inactive') uiState.mediaRecorder = null;
+        btn?.classList.remove('recording');
+        btn?.replaceChildren(icebergIcon('mic', 21));
+        console.error('[Voice] Не удалось начать запись:', error);
+        showToast(error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError'
+            ? 'Нет доступа к микрофону'
+            : 'Не удалось начать запись голосового сообщения.', 'error', 5000);
     }
 }
 
