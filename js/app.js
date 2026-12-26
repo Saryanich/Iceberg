@@ -1137,7 +1137,7 @@ function bindUIEvents() {
                 await navigator.share({
                     files: [file],
                     title: 'Восстановление ключей SEDA',
-                    text: 'Резервный QR-код ключей SEDA IT Global. Код восстановления ниже равнозначен QR. Сохраните его в своей почте и никому не пересылайте.\\n\\n' + recoveryPayload
+                    text: 'Резервный QR-код ключей SEDA IT Global. Код восстановления ниже равнозначен QR. Сохраните его в своей почте и никому не пересылайте.\n\n' + recoveryPayload
                 });
                 if (status) status.textContent = 'Открылось системное меню отправки. Выберите свою почту и отправьте QR себе.';
                 return;
@@ -1154,9 +1154,9 @@ function bindUIEvents() {
             const email = encodeURIComponent(authState.user?.email || '');
             const subject = encodeURIComponent('Резервный QR-код восстановления SEDA — IT Global');
             const recoveryPayload = document.getElementById('sedaRecoveryPayloadText')?.value || '';
-            const body = encodeURIComponent('Код восстановления SEDA IT Global (он равнозначен QR-коду):\\n\\n' + recoveryPayload + '\\n\\nСохраните это письмо в личной почте. Код позволяет восстановить ключи расшифровки сообщений. Не пересылайте его другим людям. PNG-файл QR также скачан на устройство и при желании может быть прикреплён к письму.');
+            const body = encodeURIComponent('Код восстановления SEDA IT Global (он равнозначен QR-коду):\n\n' + recoveryPayload + '\n\nСохраните это письмо в личной почте. Код позволяет восстановить ключи расшифровки сообщений. Не пересылайте его другим людям. PNG-файл QR также скачан на устройство и при желании может быть прикреплён к письму.');
             window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
-            if (status) status.textContent = 'QR скачан. Прикрепите файл к открытому письму и отправьте его на свою почту.';
+            if (status) status.textContent = 'Код восстановления добавлен в письмо. Отправьте письмо себе; PNG с QR дополнительно сохранён на устройстве.';
         } catch (error) {
             if (error?.name === 'AbortError') return;
             if (status) status.textContent = error?.message || 'Не удалось поделиться QR-кодом.';
