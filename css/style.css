@@ -6859,5 +6859,6 @@ body.theme-aurora {
         transition: none !important;
         visibility: visible !important;
         pointer-events: auto !important;
+        clip-path: none;
     }
 }
