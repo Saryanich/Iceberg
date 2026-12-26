@@ -117,6 +117,12 @@ export async function hasLocalSedaRecoveryKey(uid) {
     return false;
 }
 
+export async function hasCloudSedaRecoveryBackup(uid) {
+    if (!uid) return false;
+    const snapshot = await getDocs(collection(db, 'users', uid, 'seda_recovery_backups'));
+    return !snapshot.empty;
+}
+
 async function getOrCreateRecoveryState(uid, deviceId) {
     const accountState = readAccountRecoveryState(uid);
     if (accountState) return accountState;
