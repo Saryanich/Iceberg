@@ -4,7 +4,7 @@
 import { db, auth } from './config.js';
 import * as DB from './db.js';
 import { getLocalDeviceIdentity } from './offline-keys.js';
-import { doc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+import { doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
 
 const STORAGE_PREFIX = 'itglobal_seda_recovery_v1_';
 const QR_PREFIX = 'ITGLOBAL_SEDA_RECOVERY_V1|';
@@ -35,39 +35,49 @@ function randomBackupId() {
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function storageKey(uid) {
-    return STORAGE_PREFIX + uid;
+function storageKey(uid, deviceId) {
+    return STORAGE_PREFIX + uid + '_' + deviceId;
 }
 
-function readRecoveryState(uid) {
+function readRecoveryState(uid, deviceId) {
     try {
-        const raw = localStorage.getItem(storageKey(uid));
+        const raw = localStorage.getItem(storageKey(uid, deviceId));
         if (!raw) return null;
         const state = JSON.parse(raw);
-        if (typeof state?.secret === 'string' && typeof state?.backupId === 'string') return state;
+        if (state?.deviceId === deviceId && typeof state?.secret === 'string' &&
+            typeof state?.backupId === 'string') return state;
     } catch (error) {
         console.warn('[SEDA recovery] Local recovery metadata is unavailable:', error?.message || error);
     }
     return null;
 }
 
-async function getOrCreateRecoveryState(uid) {
-    const existing = readRecoveryState(uid);
+function getConfiguredRecoveryStates(uid) {
+    const prefix = STORAGE_PREFIX + uid + '_';
+    const states = [];
+    for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        if (!key || !key.startsWith(prefix)) continue;
+        const deviceId = key.slice(prefix.length);
+        const state = readRecoveryState(uid, deviceId);
+        if (state) states.push(state);
+    }
+    return states;
+}
+
+async function getOrCreateRecoveryState(uid, deviceId) {
+    const existing = readRecoveryState(uid, deviceId);
     if (existing) return existing;
 
-    const userRef = doc(db, 'users', uid);
-    const userSnap = await getDoc(userRef);
-    if (!userSnap.exists()) throw new Error('Профиль Global ID не найден.');
-
-    // Never overwrite an existing encrypted backup if its QR secret is missing.
-    // The old QR may be the only remaining way to decrypt that backup.
-    if (userSnap.data()?.sedaRecoveryBackup) {
-        throw new Error('Для аккаунта уже существует резервная копия, но QR-ключ не найден на этом устройстве. Используйте ранее сохранённый QR или восстановите ключ с другого устройства. Старая копия не изменена.');
+    const userRef = doc(db, 'users', uid, 'seda_recovery_backups', deviceId);
+    const backupSnap = await getDoc(userRef);
+    if (backupSnap.exists()) {
+        throw new Error('Для этого устройства уже есть зашифрованная резервная копия, но локальный QR-ключ не найден. Используйте ранее сохранённый QR. Старая копия не изменена.');
     }
 
-    const state = { version: 1, secret: randomSecret(), backupId: randomBackupId() };
+    const state = { version: 1, deviceId, secret: randomSecret(), backupId: randomBackupId() };
     try {
-        localStorage.setItem(storageKey(uid), JSON.stringify(state));
+        localStorage.setItem(storageKey(uid, deviceId), JSON.stringify(state));
     } catch {
         throw new Error('Не удалось сохранить ключ восстановления. Разрешите локальное хранилище браузера.');
     }
@@ -121,38 +131,36 @@ async function writeEncryptedBackup(uid, state) {
         plaintextBytes
     ));
 
-    const userRef = doc(db, 'users', uid);
-    const userSnap = await getDoc(userRef);
-    if (!userSnap.exists()) throw new Error('Профиль Global ID не найден.');
-    await updateDoc(userRef, {
-        sedaRecoveryBackup: {
-            version: 1,
-            backupId: state.backupId,
-            iv: toBase64Url(iv),
-            ciphertext: toBase64Url(ciphertext),
-            identityCount: bundle.identities.length,
-            chatKeyCount: bundle.chatKeys.length,
-            updatedAt: Date.now()
-        }
-    });
+    if (!state?.deviceId) throw new Error('Не определено устройство для резервной копии SEDA.');
+    const backupRef = doc(db, 'users', uid, 'seda_recovery_backups', state.deviceId);
+    await setDoc(backupRef, {
+        version: 1,
+        deviceId: state.deviceId,
+        backupId: state.backupId,
+        iv: toBase64Url(iv),
+        ciphertext: toBase64Url(ciphertext),
+        identityCount: bundle.identities.length,
+        chatKeyCount: bundle.chatKeys.length,
+        updatedAt: Date.now()
+    }, { merge: true });
     return { identityCount: bundle.identities.length, chatKeyCount: bundle.chatKeys.length };
 }
 
 export async function updateSedaRecoveryBackupIfConfigured(uid) {
     if (!uid) return false;
-    const state = readRecoveryState(uid);
-    if (!state) return false;
-    await writeEncryptedBackup(uid, state);
+    const states = getConfiguredRecoveryStates(uid);
+    if (!states.length) return false;
+    await Promise.all(states.map(state => writeEncryptedBackup(uid, state)));
     return true;
 }
 
 export async function createSedaRecoveryQr(uid) {
     if (!uid || auth.currentUser?.uid !== uid) throw new Error('Войдите в нужный Global ID перед созданием QR.');
-    await getLocalDeviceIdentity(uid, true);
-    const state = await getOrCreateRecoveryState(uid);
+    const identity = await getLocalDeviceIdentity(uid, true);
+    const state = await getOrCreateRecoveryState(uid, identity.deviceId);
     const counts = await writeEncryptedBackup(uid, state);
     return {
-        payload: QR_PREFIX + [uid, state.backupId, state.secret].join('|'),
+        payload: QR_PREFIX + [uid, identity.deviceId, state.backupId, state.secret].join('|'),
         ...counts
     };
 }
@@ -162,15 +170,14 @@ export async function restoreSedaRecoveryQr(uid, payload) {
     const value = String(payload || '').trim();
     if (!value.startsWith(QR_PREFIX)) throw new Error('Это не QR восстановления SEDA IT Global.');
     const parts = value.slice(QR_PREFIX.length).split('|');
-    const [qrUid, backupId, secret] = parts;
-    if (!qrUid || !backupId || !secret || qrUid !== uid) {
+    const [qrUid, deviceId, backupId, secret] = parts;
+    if (!qrUid || !deviceId || !backupId || !secret || qrUid !== uid) {
         throw new Error('QR относится к другому аккаунту или повреждён.');
     }
 
-    const userSnap = await getDoc(doc(db, 'users', uid));
-    if (!userSnap.exists()) throw new Error('Профиль Global ID не найден.');
-    const backup = userSnap.data()?.sedaRecoveryBackup;
-    if (!backup || backup.version !== 1 || backup.backupId !== backupId) {
+    const backupSnap = await getDoc(doc(db, 'users', uid, 'seda_recovery_backups', deviceId));
+    const backup = backupSnap.exists() ? backupSnap.data() : null;
+    if (!backup || backup.version !== 1 || backup.deviceId !== deviceId || backup.backupId !== backupId) {
         throw new Error('Резервная копия не найдена или QR устарел.');
     }
 
@@ -201,7 +208,7 @@ export async function restoreSedaRecoveryQr(uid, payload) {
     }
 
     try {
-        localStorage.setItem(storageKey(uid), JSON.stringify({ version: 1, secret, backupId }));
+        localStorage.setItem(storageKey(uid, deviceId), JSON.stringify({ version: 1, deviceId, secret, backupId }));
     } catch {
         throw new Error('Ключи восстановлены, но не удалось сохранить ключ обновления резервной копии. Проверьте настройки хранилища.');
     }
