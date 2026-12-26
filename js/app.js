@@ -852,6 +852,8 @@ function bindUIEvents() {
     // New Year mode: layered, detailed snowflakes with varied depth and drift.
     const newYearButton = document.getElementById('newYearToggleBtn');
     const newYearCanvas = document.getElementById('newYearSnow');
+    const newYearDecor = document.getElementById('newYearDesktopDecor');
+    const newYearTree = document.querySelector('#chatScreen .new-year-tree');
     let newYearFrame = 0;
     let newYearLastDraw = 0;
     let newYearParticles = [];
@@ -978,15 +980,20 @@ function bindUIEvents() {
     }
 
     function setNewYearMode(enabled, persist = true) {
-        document.body.classList.toggle('new-year-active', enabled);
+        const isEnabled = enabled === true;
+        document.body.classList.toggle('new-year-active', isEnabled);
+        // Keep every seasonal layer explicitly hidden when the user turns the theme off.
+        if (newYearCanvas) newYearCanvas.hidden = !isEnabled;
+        if (newYearDecor) newYearDecor.hidden = !isEnabled;
+        if (newYearTree) newYearTree.hidden = !isEnabled;
         if (newYearButton) {
-            newYearButton.setAttribute('aria-pressed', String(enabled));
-            newYearButton.textContent = enabled ? '✕ Выключить Новый год' : '🎄 Новый год';
+            newYearButton.setAttribute('aria-pressed', String(isEnabled));
+            newYearButton.textContent = isEnabled ? '✕ Выключить Новый год' : '🎄 Новый год';
         }
         if (persist) {
-            try { localStorage.setItem('iceberg_new_year_enabled', enabled ? '1' : '0'); } catch (error) {}
+            try { localStorage.setItem('iceberg_new_year_enabled', isEnabled ? '1' : '0'); } catch (error) {}
         }
-        if (enabled) {
+        if (isEnabled) {
             resizeNewYearSnow();
             newYearLastDraw = 0;
             if (!newYearReducedMotion && !document.hidden && !newYearFrame) {
