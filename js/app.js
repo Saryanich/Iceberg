@@ -263,10 +263,15 @@ async function syncPublicProfile(user = authState.user, profile = authState.user
     const { doc, setDoc, serverTimestamp } =
         await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
     const { db } = await import('./config.js');
+    const firstName = String(profile.firstName || '').trim();
+    const lastName = String(profile.lastName || '').trim();
     const publicProfile = {
         uid: user.uid,
         globalId: profile.globalId || '',
         nickname: profile.nickname || 'Пользователь',
+        firstName,
+        lastName,
+        displayName: [firstName, lastName].filter(Boolean).join(' '),
         avatar: profile.avatar || null,
         mood: profile.mood || '',
         updatedAt: serverTimestamp()
