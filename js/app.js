@@ -271,7 +271,6 @@ async function syncPublicProfile(user = authState.user, profile = authState.user
         nickname: profile.nickname || 'Пользователь',
         firstName,
         lastName,
-        displayName: [firstName, lastName].filter(Boolean).join(' '),
         avatar: profile.avatar || null,
         mood: profile.mood || '',
         updatedAt: serverTimestamp()
