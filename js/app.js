@@ -1585,6 +1585,9 @@ async function searchByNickname(rawValue) {
             uid: profile.id,
             globalId: data.globalId || '',
             nickname: data.nickname || '@' + (data.globalId || 'user'),
+            firstName: String(data.firstName || data.first_name || '').trim(),
+            lastName: String(data.lastName || data.last_name || '').trim(),
+            displayName: [data.firstName || data.first_name, data.lastName || data.last_name].filter(Boolean).join(' ').trim(),
             avatar: data.avatar || null,
             mood: data.mood || ''
         };
@@ -1595,8 +1598,8 @@ async function searchByNickname(rawValue) {
             await DB.Lists.setContacts(authState.user.uid, authState.userData.contacts);
         }
         document.getElementById('searchModal').classList.remove('active');
-        await loadContacts();
-        await loadChats();
+        await loadContacts(true);
+        await loadChats(true);
         await openChatWithContact(contact);
     } catch (error) {
         console.error('[Username search]', error);
@@ -1634,6 +1637,9 @@ async function searchByGlobalId(rawGid) {
             uid,
             globalId: publicData.globalId || gid,
             nickname: publicData.nickname || '@' + gid,
+            firstName: String(publicData.firstName || publicData.first_name || '').trim(),
+            lastName: String(publicData.lastName || publicData.last_name || '').trim(),
+            displayName: [publicData.firstName || publicData.first_name, publicData.lastName || publicData.last_name].filter(Boolean).join(' ').trim(),
             avatar: publicData.avatar || null,
             mood: publicData.mood || ''
         };
@@ -1644,8 +1650,8 @@ async function searchByGlobalId(rawGid) {
             await DB.Lists.setContacts(authState.user.uid, authState.userData.contacts);
         }
         document.getElementById('searchModal').classList.remove('active');
-        await loadContacts();
-        await loadChats();
+        await loadContacts(true);
+        await loadChats(true);
         showToast(`Контакт найден: ${contact.nickname || contact.globalId}`, 'success');
         await openChatWithContact(contact);
     } catch (error) {
