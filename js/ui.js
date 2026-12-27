@@ -3635,9 +3635,37 @@ async function renderMessage(msg) {
         } else {
             const pendingAudio = document.createElement('div');
             pendingAudio.className = 'chat-msg-audio-pending';
-            pendingAudio.textContent = msg.attachmentPending
+            const icon = document.createElement('span');
+            icon.className = 'audio-pending-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = msg.attachmentPending ? '◌' : '♫';
+            const label = document.createElement('span');
+            label.className = 'audio-pending-text';
+            label.textContent = msg.attachmentPending
                 ? 'Загрузка голосового…'
-                : (msg.mediaEncrypted ? 'Не удалось открыть голосовое' : 'Голосовое сообщение недоступно');
+                : (msg.mediaEncrypted
+                    ? 'Голосовое пока не удалось загрузить'
+                    : 'Голосовое сообщение недоступно');
+            pendingAudio.append(icon, label);
+            if (!msg.attachmentPending) {
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'audio-pending-retry';
+                retry.setAttribute('aria-label', 'Повторить загрузку голосового');
+                retry.title = 'Повторить загрузку';
+                retry.textContent = '↻';
+                retry.addEventListener('click', event => {
+                    event.stopPropagation();
+                    retry.disabled = true;
+                    retry.textContent = '…';
+                    loadMessages().catch(error => {
+                        console.warn('[Voice] Повторная загрузка не удалась:', error);
+                        retry.disabled = false;
+                        retry.textContent = '↻';
+                    });
+                });
+                pendingAudio.appendChild(retry);
+            }
             div.appendChild(pendingAudio);
         }
     } else if (msg.type === 'file' && mediaSrc) {
