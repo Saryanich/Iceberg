@@ -338,10 +338,10 @@ async function bootMessenger(user, userData) {
 
         // Lists load independently: a stalled cache or one failed query must not
         // keep the already verified account on the loading screen.
-        await softBootStep('loadChats', () => loadChats());
+        await softBootStep('loadChats', () => loadChats(true));
         subscribeDirectChatUpdates();
-        await softBootStep('loadChannels', () => loadChannels());
-        await softBootStep('loadContacts', () => loadContacts());
+        await softBootStep('loadChannels', () => loadChannels(true));
+        await softBootStep('loadContacts', () => loadContacts(true));
         bootTrace('bootMessenger: завершён', bootStartedAt);
 
         (async () => {
