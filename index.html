@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
     <title>Айсберг — Защищённый мессенджер</title>
     
-    <link rel="icon" type="image/jpeg" href="https://i.ibb.co/8JY0bXs/IMG-0335.jpg?v=20261024-2">
+    <link rel="icon" type="image/svg+xml" href="icons/iceberg-192.svg">
     <link rel="apple-touch-icon" href="https://i.ibb.co/8JY0bXs/IMG-0335.jpg?v=20261024-2">
-    <link rel="manifest" href="manifest.json">
+    <link rel="manifest" href="manifest.json?v=20261227-1">
 
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -216,6 +216,7 @@
                 <div class="settings-title">🔔 Уведомления</div>
                 <p class="settings-row-label" id="pushPermissionStatus" style="font-size:12px;line-height:1.45;margin:0 0 10px;">Проверка разрешения на уведомления…</p>
                 <button class="btn btn-secondary fullwidth-btn" id="enablePushNotificationsBtn" type="button">Включить уведомления</button>
+                <button class="btn btn-primary fullwidth-btn" id="installAppBtn" type="button" hidden>Установить приложение</button>
             </div>
             <button class="btn btn-danger fullwidth-btn" id="settingsLogoutBtn" type="button">Выйти из аккаунта</button>
             <button class="btn btn-secondary close-settings-btn">Закрыть</button>
@@ -654,6 +655,7 @@
       setTimeout(enableGlassNav, 900);
     }, { once: true });
     </script>
+    <script type="module" src="js/pwa-install.js"></script>
     <script type="module" src="js/app.js"></script>
 </body>
 </html>
