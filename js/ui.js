@@ -1323,6 +1323,7 @@ export async function loadChats(forceRefresh = false) {
             .catch(error => console.warn('[Groups] Background refresh failed:', error?.code || error))
             .finally(() => { autoGroupsRefreshInFlight = false; });
     }
+    subscribePeerProfileUpdates();
 }
 
 const ICEBERG_ICON_PATHS = {"chat":"<path d=\"M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-3.5 2v-5A7.5 7.5 0 1 1 20 11.5Z\"/><path d=\"M8 10h8M8 14h5\"/>","megaphone":"<path d=\"M3 11v2a2 2 0 0 0 2 2h2l9 4V5l-9 4H5a2 2 0 0 0-2 2Z\"/><path d=\"m7 15 2 5h3l-2-4M19 9l2-2M19 15l2 2\"/>","plus":"<path d=\"M12 5v14M5 12h14\"/>","users":"<circle cx=\"9\" cy=\"8\" r=\"3\"/><path d=\"M3.5 20v-1.5A5.5 5.5 0 0 1 9 13h0a5.5 5.5 0 0 1 5.5 5.5V20Z\"/><path d=\"M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 4.8V20\"/>","settings":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"m19.4 15 .1.1 1.1 1.9-1.8 1.8-1.9-1.1a8 8 0 0 1-1.7.7l-.5 2.1h-2.6l-.5-2.1a8 8 0 0 1-1.7-.7l-1.9 1.1-1.8-1.8 1.1-1.9a8 8 0 0 1-.7-1.7L5 12.8v-2.6l2.1-.5a8 8 0 0 1 .7-1.7L6.7 6.1l1.8-1.8 1.9 1.1a8 8 0 0 1 1.7-.7l.5-2.1h2.6l.5 2.1a8 8 0 0 1 1.7.7l1.9-1.1 1.8 1.8-1.1 1.9a8 8 0 0 1 .7 1.7l2.1.5v2.6l-2.1.5a8 8 0 0 1-.8 1.7Z\"/>","smile":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8.5 14.5s1.2 2 3.5 2 3.5-2 3.5-2M9 9.5h.01M15 9.5h.01\"/>","paperclip":"<path d=\"m8 12.5 6.8-6.8a3.5 3.5 0 0 1 5 5L10 20.5a5 5 0 0 1-7.1-7.1L13 3.3\"/>","mic":"<rect x=\"9\" y=\"2.5\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7\"/>","send":"<path d=\"m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z\"/><path d=\"M9.7 13.3 21 3\"/>","search":"<circle cx=\"10.8\" cy=\"10.8\" r=\"6.8\"/><path d=\"m16 16 5 5\"/>","qr":"<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><path d=\"M14 14h3v3h-3zM20 14v2M17 20h4M20 18v3\"/>","pin":"<path d=\"m8 3 8 0-1 6 3 3v2H6v-2l3-3-1-6Z\"/><path d=\"M12 14v7\"/>","lock":"<rect x=\"4\" y=\"10\" width=\"16\" height=\"11\" rx=\"2\"/><path d=\"M8 10V7a4 4 0 1 1 8 0v3M12 14v3\"/>","broom":"<path d=\"m14.5 3.5 6 6-9.8 9.8-6-6z\"/><path d=\"m12.5 5.5 6 6M4.7 13.3l6 6M3 21l4.8-.8\"/>","trash":"<path d=\"M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3\"/>","more":"<circle cx=\"5\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/>","camera":"<path d=\"M3 8h4l2-3h6l2 3h4v12H3Z\"/><circle cx=\"12\" cy=\"14\" r=\"4\"/>","file":"<path d=\"M6 3h8l4 4v14H6Z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/>","back":"<path d=\"M19 12H5M12 19l-7-7 7-7\"/>","clear":"<path d=\"M4 7h16M7 7l1 14h8l1-14M9 7V4h6v3\"/><path d=\"m10 11 4 4m0-4-4 4\"/>","close":"<path d=\"m6 6 12 12M18 6 6 18\"/>"};
@@ -1426,7 +1427,8 @@ function renderChatItem(chat, displayPreview = '') {
     const info = document.createElement('div'); info.className = 'info-small';
     const nameRow = document.createElement('div'); nameRow.className = 'name-row';
     const nameSpan = document.createElement('span'); nameSpan.className = 'item-name';
-    nameSpan.textContent = chat.nickname || chat.globalId?.substring(0, 12) || 'Пользователь';
+    nameSpan.textContent = peerDisplayName(chat);
+    nameSpan.title = chat.nickname || chat.globalId || '';
     nameRow.appendChild(nameSpan);
     if (chat.pinned || chat.lockHash) {
         const state = document.createElement('span'); state.className = 'chat-state-icons';
@@ -1620,6 +1622,7 @@ export async function renderStoriesBar() {
 }
 export async function loadContacts() {
     const contacts = ensureArray(authState.userData?.contacts);
+    subscribePeerProfileUpdates();
     const c = document.getElementById('contactsList');
     // Story queries can fan out across many contacts; do not block the contact list on them.
     renderStoriesBar().catch(error => console.warn('[Contacts] Stories refresh failed:', error));
@@ -1659,7 +1662,8 @@ function renderContactItem(contact) {
     nameRow.className = 'name-row';
     const nameSpan = document.createElement('span');
     nameSpan.className = 'item-name';
-    nameSpan.textContent = contact.nickname || contact.globalId?.substring(0, 12) || 'Пользователь';
+    nameSpan.textContent = peerDisplayName(contact);
+    nameSpan.title = contact.nickname || contact.globalId || '';
     nameRow.appendChild(nameSpan);
     if (contact.mood) {
         const mb = document.createElement('span');
@@ -1669,7 +1673,10 @@ function renderContactItem(contact) {
     }
     const sub = document.createElement('div');
     sub.className = 'item-subtitle';
-    sub.textContent = (contact.globalId || '').substring(0, 14) + '...';
+    sub.textContent = [
+        contact.nickname ? (String(contact.nickname).startsWith('@') ? contact.nickname : '@' + contact.nickname) : '',
+        contact.globalId ? 'Global ID: ' + contact.globalId : ''
+    ].filter(Boolean).join(' · ');
 
     info.appendChild(nameRow);
     info.appendChild(sub);
@@ -1735,10 +1742,13 @@ export async function showContactCard(contact, refreshProfile = true) {
 
     const name = document.createElement('h3');
     name.className = 'contact-card-name';
-    name.textContent = profile.nickname || profile.globalId || 'Пользователь';
+    name.textContent = peerDisplayName(profile);
     const gid = document.createElement('p');
     gid.className = 'contact-card-meta';
-    gid.textContent = profile.globalId ? 'Global ID: ' + profile.globalId : 'Global ID не указан';
+    gid.textContent = [
+        profile.nickname ? (String(profile.nickname).startsWith('@') ? profile.nickname : '@' + profile.nickname) : '',
+        profile.globalId ? 'Global ID: ' + profile.globalId : 'Global ID не указан'
+    ].filter(Boolean).join(' · ');
     const mood = document.createElement('p');
     mood.className = 'contact-card-mood';
     mood.textContent = profile.mood || 'Статус не указан';
@@ -2701,7 +2711,8 @@ function renderChatHeader() {
     avEl.innerHTML = '';
 
     if (c) {
-        nameEl.textContent = (c.nickname || c.globalId?.substring(0, 12) || 'Пользователь');
+        nameEl.textContent = peerDisplayName(c);
+        nameEl.title = c.nickname || c.globalId || '';
         if (c.avatar) {
             const img = document.createElement('img');
             img.src = c.avatar;
@@ -2975,6 +2986,84 @@ let directChatListUnsubscribe = null;
 let directChatListUid = null;
 let directChatListRefreshTimer = null;
 
+// Live profile projections keep every existing chat/contact up to date.
+const peerProfileUnsubscribers = new Map();
+let peerProfileSubscriptionUid = null;
+let peerProfileRefreshTimer = null;
+
+function peerDisplayName(profile) {
+    const fullName = [profile?.firstName, profile?.lastName]
+        .map(value => String(value || '').trim()).filter(Boolean).join(' ');
+    return fullName || profile?.displayName || profile?.nickname || profile?.globalId || 'Пользователь';
+}
+
+function applyPeerPublicProfile(peerUid, publicProfile, ownerUid) {
+    if (authState.user?.uid !== ownerUid || !authState.userData) return;
+    const fields = {};
+    for (const key of ['globalId', 'nickname', 'firstName', 'lastName', 'displayName', 'avatar', 'mood']) {
+        if (Object.prototype.hasOwnProperty.call(publicProfile, key)) fields[key] = publicProfile[key];
+    }
+    const mergePeer = item => item?.uid === peerUid ? { ...item, ...fields } : item;
+    const contacts = ensureArray(authState.userData.contacts).map(mergePeer);
+    const chats = ensureArray(authState.userData.chats).map(mergePeer);
+    authState.userData = { ...authState.userData, contacts, chats };
+
+    if (uiState.currentChat?.uid === peerUid) {
+        uiState.currentChat = { ...uiState.currentChat, ...fields };
+        renderChatHeader();
+    }
+
+    const contactModal = document.getElementById('contactCardModal');
+    if (contactModal?.dataset.contactUid === peerUid && contactModal.classList.contains('active')) {
+        const updated = contacts.find(item => item.uid === peerUid) ||
+            chats.find(item => item.uid === peerUid) || { uid: peerUid, ...fields };
+        showContactCard(updated, false);
+    }
+
+    DB.Lists.setChats(ownerUid, chats).catch(() => {});
+    DB.Lists.setContacts(ownerUid, contacts).catch(() => {});
+    if (peerProfileRefreshTimer) clearTimeout(peerProfileRefreshTimer);
+    peerProfileRefreshTimer = setTimeout(() => {
+        peerProfileRefreshTimer = null;
+        if (authState.user?.uid !== ownerUid) return;
+        loadChats(false).catch(error => console.warn('[Peer profile] Chat refresh failed:', error?.code || error));
+        loadContacts().catch(error => console.warn('[Peer profile] Contact refresh failed:', error?.code || error));
+    }, 100);
+}
+
+export function subscribePeerProfileUpdates() {
+    const ownerUid = authState.user?.uid;
+    if (!ownerUid || !authState.userData) return;
+    if (peerProfileSubscriptionUid && peerProfileSubscriptionUid !== ownerUid) {
+        for (const unsubscribe of peerProfileUnsubscribers.values()) {
+            try { unsubscribe(); } catch {}
+        }
+        peerProfileUnsubscribers.clear();
+    }
+    peerProfileSubscriptionUid = ownerUid;
+
+    const peerUids = new Set();
+    for (const item of [...ensureArray(authState.userData.contacts), ...ensureArray(authState.userData.chats)]) {
+        const peerUid = typeof item === 'string' ? item : item?.uid;
+        if (typeof peerUid === 'string' && peerUid && peerUid !== ownerUid) peerUids.add(peerUid);
+    }
+
+    for (const [peerUid, unsubscribe] of peerProfileUnsubscribers) {
+        if (peerUids.has(peerUid)) continue;
+        try { unsubscribe(); } catch {}
+        peerProfileUnsubscribers.delete(peerUid);
+    }
+
+    for (const peerUid of peerUids) {
+        if (peerProfileUnsubscribers.has(peerUid)) continue;
+        const unsubscribe = onSnapshot(doc(db, 'public_profiles', peerUid), snapshot => {
+            if (authState.user?.uid !== ownerUid || !snapshot.exists()) return;
+            applyPeerPublicProfile(peerUid, snapshot.data() || {}, ownerUid);
+        }, error => console.warn('[Peer profile] Listener failed:', peerUid, error?.code || error));
+        peerProfileUnsubscribers.set(peerUid, unsubscribe);
+    }
+}
+
 const directThreadSignatures = new Map();
 let incomingIslandSequence = 0;
 let incomingIslandTimer = null;
@@ -3129,6 +3218,13 @@ export function cleanupChatSubscriptions() {
     }
     directChatListUnsubscribe = null;
     directChatListUid = null;
+    for (const unsubscribe of peerProfileUnsubscribers.values()) {
+        try { unsubscribe(); } catch {}
+    }
+    peerProfileUnsubscribers.clear();
+    peerProfileSubscriptionUid = null;
+    if (peerProfileRefreshTimer) clearTimeout(peerProfileRefreshTimer);
+    peerProfileRefreshTimer = null;
     directThreadIndexCache.clear();
     directThreadSignatures.clear();
     directChatSummaryCache.clear();
