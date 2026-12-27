@@ -2816,45 +2816,41 @@ function moveToChatOnMobile() {
     chatCloseSequence++;
     cancelChatRevealAnimation();
     screen.classList.remove('ice-chat-closing', 'ice-chat-opening');
-
-    // Remove the old off-canvas transform before measuring the selected row's
-    // true position inside the chat viewport.
+    screen.style.removeProperty('clip-path');
+    screen.style.removeProperty('border-radius');
+    screen.style.removeProperty('filter');
     screen.style.setProperty('transition', 'none', 'important');
     screen.style.setProperty('transform', 'none', 'important');
-    void screen.offsetWidth;
-    const { x, y, radius } = getChatRevealGeometry(screen);
-
-    screen.style.setProperty('--ice-origin-x', Math.round(x) + 'px');
-    screen.style.setProperty('--ice-origin-y', Math.round(y) + 'px');
-    screen.style.setProperty('clip-path', `circle(0px at ${x}px ${y}px)`);
-    screen.style.setProperty('border-radius', '26px');
     screen.classList.add('show-on-mobile');
     sidebar?.classList.add('hide-on-mobile');
     lastChatLaunchOrigin = null;
-    void screen.offsetWidth;
 
-    if (typeof screen.animate !== 'function') {
-        clearChatRevealStyles(screen);
-        return;
+    // Lightweight native-compositor transition: opacity + a short horizontal shift.
+    // No clip-path, blur, scaling, canvas or per-frame geometry calculations.
+    if (typeof screen.animate === 'function'
+        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const animation = screen.animate([
+            { opacity: 0.88, transform: 'translate3d(14px, 0, 0)' },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+        ], {
+            duration: 210,
+            easing: 'cubic-bezier(.2, .75, .25, 1)',
+            fill: 'both'
+        });
+        activeChatRevealAnimation = animation;
+        animation.onfinish = () => {
+            if (activeChatRevealAnimation !== animation) return;
+            activeChatRevealAnimation = null;
+            animation.cancel();
+            screen.style.removeProperty('transform');
+            screen.style.removeProperty('opacity');
+            screen.style.removeProperty('transition');
+        };
+    } else {
+        screen.style.removeProperty('transform');
+        screen.style.removeProperty('opacity');
+        screen.style.removeProperty('transition');
     }
-
-    const edgeAnimation = animateLiquidRevealEdge(screen, x, y, radius, false);
-    const animation = screen.animate([
-        { clipPath: `circle(0px at ${x}px ${y}px)`, borderRadius: '26px' },
-        { clipPath: `circle(${radius}px at ${x}px ${y}px)`, borderRadius: '0px' }
-    ], {
-        duration: 520,
-        easing: 'cubic-bezier(.22, 1, .36, 1)',
-        fill: 'forwards'
-    });
-
-    activeChatRevealAnimation = animation;
-    animation.onfinish = () => {
-        if (activeChatRevealAnimation !== animation) return;
-        activeChatRevealAnimation = null;
-        if (activeChatRevealEdgeAnimation === edgeAnimation) clearLiquidRevealEdge();
-        if (screen.classList.contains('show-on-mobile')) clearChatRevealStyles(screen);
-    };
 }
 
 export function closeChat() {
@@ -2868,48 +2864,40 @@ export function closeChat() {
         if (screen) {
             closeSequence = ++chatCloseSequence;
             cancelChatRevealAnimation();
-            screen.classList.remove('ice-chat-opening', 'ice-chat-closing');
 
-            const storedX = Number.parseFloat(screen.style.getPropertyValue('--ice-origin-x'));
-            const storedY = Number.parseFloat(screen.style.getPropertyValue('--ice-origin-y'));
-            const rect = screen.getBoundingClientRect();
-            const x = Number.isFinite(storedX) ? storedX : rect.width / 2;
-            const y = Number.isFinite(storedY) ? storedY : rect.height / 2;
-            const radius = Math.ceil(Math.hypot(
-                Math.max(x, rect.width - x),
-                Math.max(y, rect.height - y)
-            ) * 1.22 + 36);
+            const finishClose = () => {
+                if (closeSequence !== chatCloseSequence) return;
+                screen.classList.remove('show-on-mobile', 'ice-chat-opening', 'ice-chat-closing');
+                screen.style.removeProperty('clip-path');
+                screen.style.removeProperty('border-radius');
+                screen.style.removeProperty('transform');
+                screen.style.removeProperty('opacity');
+                screen.style.removeProperty('filter');
+                screen.style.removeProperty('transition');
+                screen.style.removeProperty('--ice-origin-x');
+                screen.style.removeProperty('--ice-origin-y');
+            };
 
-            screen.style.setProperty('transition', 'none', 'important');
-            screen.style.setProperty('transform', 'none', 'important');
-            screen.style.setProperty('clip-path', `circle(${radius}px at ${x}px ${y}px)`);
-            screen.style.setProperty('border-radius', '0px');
-            screen.classList.add('show-on-mobile');
-            void screen.offsetWidth;
-
-            if (typeof screen.animate === 'function') {
-                const edgeAnimation = animateLiquidRevealEdge(screen, x, y, radius, true);
+            if (screen.classList.contains('show-on-mobile')
+                && typeof screen.animate === 'function'
+                && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 const animation = screen.animate([
-                    { clipPath: `circle(${radius}px at ${x}px ${y}px)`, borderRadius: '0px' },
-                    { clipPath: `circle(0px at ${x}px ${y}px)`, borderRadius: '26px' }
+                    { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                    { opacity: 0.9, transform: 'translate3d(10px, 0, 0)' }
                 ], {
-                    duration: 480,
-                    easing: 'cubic-bezier(.4, 0, .2, 1)',
-                    fill: 'forwards'
+                    duration: 160,
+                    easing: 'cubic-bezier(.4, 0, .8, .2)',
+                    fill: 'both'
                 });
                 activeChatRevealAnimation = animation;
                 animation.onfinish = () => {
-                    if (activeChatRevealAnimation !== animation || closeSequence !== chatCloseSequence) return;
+                    if (activeChatRevealAnimation !== animation) return;
                     activeChatRevealAnimation = null;
-                    if (activeChatRevealEdgeAnimation === edgeAnimation) clearLiquidRevealEdge();
-                    screen.classList.remove('show-on-mobile', 'ice-chat-opening', 'ice-chat-closing');
-                    clearChatRevealStyles(screen);
-                    screen.style.removeProperty('--ice-origin-x');
-                    screen.style.removeProperty('--ice-origin-y');
+                    animation.cancel();
+                    finishClose();
                 };
             } else {
-                screen.classList.remove('show-on-mobile');
-                clearChatRevealStyles(screen);
+                finishClose();
             }
         }
     }
@@ -2935,7 +2923,7 @@ export function closeChat() {
         revokeMessageObjectUrls(messagesArea);
         if (messagesArea) messagesArea.innerHTML = '<div class="empty-state">Выберите чат</div>';
     };
-    if (mobilePortrait) setTimeout(resetChatView, 720);
+    if (mobilePortrait) setTimeout(resetChatView, 190);
     else resetChatView();
 }
 
@@ -3626,12 +3614,106 @@ async function renderMessage(msg) {
         div.appendChild(v);
     } else if (msg.type === 'audio') {
         if (mediaSrc) {
-            const a = document.createElement('audio');
-            a.className = 'chat-msg-audio';
-            a.src = mediaSrc;
-            a.controls = true;
-            a.preload = 'metadata';
-            div.appendChild(a);
+            const player = document.createElement('div');
+            player.className = 'chat-msg-audio-player';
+
+            const audio = document.createElement('audio');
+            audio.className = 'chat-msg-audio-source';
+            audio.src = mediaSrc;
+            audio.preload = 'metadata';
+
+            const play = document.createElement('button');
+            play.type = 'button';
+            play.className = 'voice-player-play';
+            play.textContent = '▶';
+            play.setAttribute('aria-label', 'Воспроизвести голосовое');
+
+            const current = document.createElement('span');
+            current.className = 'voice-player-time current';
+            current.textContent = '0:00';
+
+            const progress = document.createElement('input');
+            progress.type = 'range';
+            progress.className = 'voice-player-progress';
+            progress.min = '0';
+            progress.max = '1000';
+            progress.value = '0';
+            progress.step = '1';
+            progress.setAttribute('aria-label', 'Позиция воспроизведения');
+
+            const duration = document.createElement('span');
+            duration.className = 'voice-player-time duration';
+            duration.textContent = '0:00';
+
+            const mute = document.createElement('button');
+            mute.type = 'button';
+            mute.className = 'voice-player-mute';
+            mute.textContent = '◖';
+            mute.setAttribute('aria-label', 'Выключить звук');
+
+            const formatAudioTime = value => {
+                if (!Number.isFinite(value) || value < 0) return '0:00';
+                const seconds = Math.floor(value);
+                return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+            };
+            const syncAudioProgress = () => {
+                const total = Number.isFinite(audio.duration) ? audio.duration : 0;
+                current.textContent = formatAudioTime(audio.currentTime);
+                duration.textContent = formatAudioTime(total);
+                progress.value = total > 0 ? String(Math.round(audio.currentTime / total * 1000)) : '0';
+            };
+
+            play.addEventListener('click', async event => {
+                event.stopPropagation();
+                if (audio.paused) {
+                    try {
+                        await audio.play();
+                    } catch (error) {
+                        console.warn('[Voice] Не удалось воспроизвести аудио:', error);
+                    }
+                } else {
+                    audio.pause();
+                }
+            });
+            audio.addEventListener('play', () => {
+                play.textContent = 'Ⅱ';
+                play.setAttribute('aria-label', 'Приостановить голосовое');
+                player.classList.add('is-playing');
+            });
+            audio.addEventListener('pause', () => {
+                play.textContent = '▶';
+                play.setAttribute('aria-label', 'Воспроизвести голосовое');
+                player.classList.remove('is-playing');
+            });
+            audio.addEventListener('loadedmetadata', syncAudioProgress);
+            audio.addEventListener('durationchange', syncAudioProgress);
+            audio.addEventListener('timeupdate', syncAudioProgress);
+            audio.addEventListener('ended', () => {
+                audio.currentTime = 0;
+                syncAudioProgress();
+            });
+            audio.addEventListener('error', () => {
+                player.classList.add('has-error');
+                play.disabled = true;
+                play.textContent = '!';
+                play.setAttribute('aria-label', 'Не удалось загрузить голосовое');
+            });
+            progress.addEventListener('input', () => {
+                if (Number.isFinite(audio.duration) && audio.duration > 0) {
+                    audio.currentTime = Number(progress.value) / 1000 * audio.duration;
+                    syncAudioProgress();
+                }
+            });
+            mute.addEventListener('click', event => {
+                event.stopPropagation();
+                audio.muted = !audio.muted;
+                mute.textContent = audio.muted ? '×' : '◖';
+                mute.setAttribute('aria-label', audio.muted ? 'Включить звук' : 'Выключить звук');
+                player.classList.toggle('is-muted', audio.muted);
+            });
+
+            player.append(audio, play, current, progress, duration, mute);
+            div.appendChild(player);
         } else {
             const pendingAudio = document.createElement('div');
             pendingAudio.className = 'chat-msg-audio-pending';
