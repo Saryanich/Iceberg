@@ -7205,3 +7205,101 @@ body.theme-aurora {
     opacity: .55;
     cursor: wait;
 }
+
+
+/* ICEBERG: lightweight, consistent voice player for Android, iOS and desktop. */
+#chatScreen .chat-msg-audio-player {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: min(300px, 100%);
+    min-width: 0;
+    min-height: 46px;
+    box-sizing: border-box;
+    margin: 4px 0 2px;
+    padding: 7px 9px;
+    border: 1px solid color-mix(in srgb, var(--border) 78%, white 10%);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--bg-secondary) 82%, transparent);
+    color: var(--text-primary);
+}
+#chatScreen .chat-msg-audio-source {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+#chatScreen .voice-player-play,
+#chatScreen .voice-player-mute {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent) 25%, var(--bg-card));
+    color: var(--text-primary);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+#chatScreen .voice-player-play:disabled { opacity: .5; cursor: not-allowed; }
+#chatScreen .voice-player-time {
+    flex: 0 0 auto;
+    min-width: 28px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+#chatScreen .voice-player-progress {
+    flex: 1 1 auto;
+    width: 40px;
+    min-width: 28px;
+    height: 22px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+    touch-action: pan-x;
+}
+#chatScreen .voice-player-mute { font-size: 17px; }
+#chatScreen .chat-msg-audio-player.has-error { opacity: .65; }
+@media (max-width: 420px) {
+    #chatScreen .chat-msg-audio-player { width: min(270px, 100%); gap: 5px; padding: 6px 7px; }
+    #chatScreen .voice-player-time { min-width: 25px; font-size: 9px; }
+    #chatScreen .voice-player-play, #chatScreen .voice-player-mute {
+        flex-basis: 28px; width: 28px; min-width: 28px; height: 28px; min-height: 28px;
+    }
+}
+
+/* Replace the expensive circular reveal and blur effects on every mobile device. */
+@media (max-width: 768px) {
+    #chatScreen.chat-screen.show-on-mobile,
+    #chatScreen.chat-screen.show-on-mobile.ice-chat-opening,
+    #chatScreen.chat-screen.ice-chat-closing {
+        clip-path: none !important;
+        filter: none !important;
+        border-radius: 0 !important;
+        animation: none !important;
+        transition: none !important;
+        will-change: auto !important;
+    }
+    #chatScreen.chat-screen.show-on-mobile { transform: none !important; opacity: 1 !important; }
+    #chatScreen .message-bubble {
+        animation: icebergMessageFade 140ms ease-out both !important;
+        filter: none !important;
+        backface-visibility: visible;
+    }
+}
+@keyframes icebergMessageFade {
+    from { opacity: .72; }
+    to { opacity: 1; }
+}
