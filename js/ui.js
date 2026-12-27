@@ -30,6 +30,25 @@ const SEDA_RECOVERY_RESPONSE_PREFIX = 'SEDA_RECOVERY_RESPONSE_V1:';
 const SEDA_NEW_CHAT_PREFIX = 'SEDA_NEW_CHAT_V1:';
 const appliedSedaRecoveryResponses = new Set();
 
+// Warm the current device's private SEDA identity before the first history render.
+// Without this, decryptOfflineMessage can run while IndexedDB is still being opened
+// and briefly classify valid messages as unavailable, showing a false recovery banner.
+let warmedSedaIdentityUid = null;
+let warmedSedaIdentityPromise = null;
+function ensureLocalSedaIdentityReady(uid) {
+    if (!uid) return Promise.resolve(null);
+    if (warmedSedaIdentityUid === uid && warmedSedaIdentityPromise) {
+        return warmedSedaIdentityPromise;
+    }
+    warmedSedaIdentityUid = uid;
+    warmedSedaIdentityPromise = getLocalDeviceIdentity(uid, false).catch(error => {
+        warmedSedaIdentityUid = null;
+        warmedSedaIdentityPromise = null;
+        throw error;
+    });
+    return warmedSedaIdentityPromise;
+}
+
 function parseSedaControlMessage(text) {
     if (typeof text !== 'string') return null;
     for (const [prefix, kind] of [
@@ -2417,6 +2436,9 @@ export async function selectChat(chat) {
     // starts as soon as the local SEDA key state is available.
     startChatMetaListener(chat);
     void (async () => {
+        // Load the local private device key from IndexedDB before decrypting history.
+        // This is local-only; public-key registration remains handled by app startup.
+        await ensureLocalSedaIdentityReady(uid);
         const [cachedKey, keyReady] = await Promise.all([
             DB.getChatKey(chatId).catch(error => {
                 console.warn('[SEDA] Local chat key is unavailable:', error?.message || error);
@@ -3490,13 +3512,16 @@ async function renderMessage(msg) {
             const opened = await decryptOfflineMessage(
                 uiState.currentChatId, msg.id, payload, authState.user.uid
             );
-            if (opened) {
+            if (opened?.messageKey?.startsWith('SEDAKEY:')) {
+                // A successfully opened key envelope is sufficient for media messages:
+                // their plaintext is in the encrypted attachment, not in msg.text.
                 messageKey = opened.messageKey;
-                if (opened.text !== null) {
-                    displayText = opened.text;
-                    isDecrypted = true;
-                }
-            } else if (msg.type === 'text') {
+                isDecrypted = true;
+            }
+            if (opened && opened.text !== null) {
+                displayText = opened.text;
+                isDecrypted = true;
+            } else if (!opened && msg.type === 'text') {
                 displayText = '[Сообщение недоступно на этом устройстве]';
             }
             div.classList.add('message-seda');
@@ -3599,12 +3624,22 @@ async function renderMessage(msg) {
         v.src = mediaSrc;
         v.controls = true;
         div.appendChild(v);
-    } else if (msg.type === 'audio' && mediaSrc) {
-        const a = document.createElement('audio');
-        a.className = 'chat-msg-audio';
-        a.src = mediaSrc;
-        a.controls = true;
-        div.appendChild(a);
+    } else if (msg.type === 'audio') {
+        if (mediaSrc) {
+            const a = document.createElement('audio');
+            a.className = 'chat-msg-audio';
+            a.src = mediaSrc;
+            a.controls = true;
+            a.preload = 'metadata';
+            div.appendChild(a);
+        } else {
+            const pendingAudio = document.createElement('div');
+            pendingAudio.className = 'chat-msg-audio-pending';
+            pendingAudio.textContent = msg.attachmentPending
+                ? 'Загрузка голосового…'
+                : (msg.mediaEncrypted ? 'Не удалось открыть голосовое' : 'Голосовое сообщение недоступно');
+            div.appendChild(pendingAudio);
+        }
     } else if (msg.type === 'file' && mediaSrc) {
         const link = document.createElement('a');
         link.className = 'chat-msg-file';
