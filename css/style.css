@@ -7185,3 +7185,23 @@ body.theme-aurora {
         min-width: 0;
     }
 }
+
+#chatScreen .audio-pending-retry {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0;
+    border: 1px solid rgba(151, 190, 218, .28);
+    border-radius: 50%;
+    background: rgba(103, 180, 226, .18);
+    color: var(--text-primary);
+    font-size: 19px;
+    line-height: 1;
+    cursor: pointer;
+}
+#chatScreen .audio-pending-retry:disabled {
+    opacity: .55;
+    cursor: wait;
+}
