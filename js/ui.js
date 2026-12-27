@@ -1337,7 +1337,7 @@ export async function loadChats(forceRefresh = false) {
 
     // Chat-list snapshots are frequent; avoid re-reading the groups collection
     // on every message/metadata update. Explicit group actions still call loadGroups().
-    if (!autoGroupsRefreshInFlight && Date.now() - lastAutoGroupsRefreshAt >= 15000) {
+    if (!forceRefresh && !autoGroupsRefreshInFlight && Date.now() - lastAutoGroupsRefreshAt >= 15000) {
         autoGroupsRefreshInFlight = true;
         lastAutoGroupsRefreshAt = Date.now();
         loadGroups()
@@ -1674,7 +1674,7 @@ export async function loadContacts(forceRefresh = false) {
     if (!c) return;
     if (!contacts.length) {
         c.innerHTML = '<div class="empty-state">Нет контактов</div>';
-        await loadGroups();
+        await loadGroups(forceRefresh);
         return;
     }
     const sorted = [...contacts].sort((a, b) =>
