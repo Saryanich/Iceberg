@@ -266,20 +266,23 @@ async function syncPublicProfile(user = authState.user, profile = authState.user
     // Accept both current and legacy field names from the user's own Firebase profile.
     // Empty canonical fields must not mask populated legacy aliases.
     const firstName = String(
-        [profile.firstName, profile.first_name, profile.givenName]
+        [profile.firstName, profile.first_name, profile.givenName, profile.given_name, profile.nameFirst]
             .find(value => String(value || '').trim()) || ''
     ).trim();
     const lastName = String(
-        [profile.lastName, profile.last_name, profile.surname]
+        [profile.lastName, profile.last_name, profile.surname, profile.familyName, profile.family_name]
             .find(value => String(value || '').trim()) || ''
     ).trim();
+    const displayName = [firstName, lastName].filter(Boolean).join(' ') ||
+        String(profile.displayName || profile.fullName || profile.fio || profile.name || '').trim();
     const publicProfile = {
         uid: user.uid,
         globalId: profile.globalId || '',
         nickname: profile.nickname || 'Пользователь',
         firstName,
         lastName,
-        avatar: profile.avatar || null,
+        displayName,
+        avatar: profile.avatar || profile.photoURL || profile.photoUrl || profile.photo || null,
         mood: profile.mood || '',
         updatedAt: serverTimestamp()
     };
@@ -330,9 +333,7 @@ async function bootMessenger(user, userData) {
         authState.userData = freshUserData;
         bootTrace('✓ профиль users/{uid} прочитан с сервера', bootStartedAt);
 
-        syncPublicProfile(user, freshUserData).catch(err =>
-            console.warn('[Public profile] Не удалось обновить публичный профиль:', err)
-        );
+        await softBootStep('syncPublicProfile', () => syncPublicProfile(user, freshUserData), 8000);
 
         loadTheme();
         initStickerPicker();
