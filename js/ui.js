@@ -6015,9 +6015,9 @@ export function switchTab(tab) {
         if (sequence === tabTransitionSequence) pane.classList.remove('ice-tab-enter');
     }, 470);
 
-    if (tab === 'chats') loadChats();
+    if (tab === 'chats') loadChats(true);
     else if (tab === 'channels') loadChannels();
-    else if (tab === 'contacts') loadContacts();
+    else if (tab === 'contacts') loadContacts(true);
 }
 
 // One horizontal gesture system for the tab rail and the full-screen chat.
