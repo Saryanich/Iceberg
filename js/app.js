@@ -273,15 +273,12 @@ async function syncPublicProfile(user = authState.user, profile = authState.user
         [profile.lastName, profile.last_name, profile.surname, profile.familyName, profile.family_name]
             .find(value => String(value || '').trim()) || ''
     ).trim();
-    const displayName = [firstName, lastName].filter(Boolean).join(' ') ||
-        String(profile.displayName || profile.fullName || profile.fio || profile.name || '').trim();
     const publicProfile = {
         uid: user.uid,
         globalId: profile.globalId || '',
         nickname: profile.nickname || 'Пользователь',
         firstName,
         lastName,
-        displayName,
         avatar: profile.avatar || profile.photoURL || profile.photoUrl || profile.photo || null,
         mood: profile.mood || '',
         updatedAt: serverTimestamp()
