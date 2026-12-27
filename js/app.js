@@ -191,31 +191,52 @@ function showAuthScreen() {
     document.getElementById('messengerApp').style.display = 'none';
 }
 
+function hasSeenSedaRecoveryWelcome(uid) {
+    try {
+        return localStorage.getItem('iceberg_seda_recovery_welcome_seen_v1:' + uid) === '1';
+    } catch {
+        return false;
+    }
+}
+
+function markSedaRecoveryWelcomeSeen(uid) {
+    try {
+        localStorage.setItem('iceberg_seda_recovery_welcome_seen_v1:' + uid, '1');
+    } catch (error) {
+        console.warn('[SEDA recovery] Could not save this-device reminder state:', error?.message || error);
+    }
+}
+
 async function maybeShowSedaRecoveryWelcome() {
     const uid = authState.user?.uid;
     const modal = document.getElementById('sedaRecoveryWelcomeModal');
-    if (!uid || !modal) return;
+    if (!uid || !modal || hasSeenSedaRecoveryWelcome(uid)) return;
+
     const backupReady = await hasLocalSedaRecoveryKey(uid).catch(error => {
         console.warn('[SEDA recovery] Backup status check failed:', error?.code || error);
         return false;
     });
-    if (backupReady || authState.user?.uid !== uid) return;
+    if (backupReady || authState.user?.uid !== uid || hasSeenSedaRecoveryWelcome(uid)) return;
 
-    // A replacement browser must restore the existing account QR KEY, never
-    // create a second one just because this browser has no local copy yet.
+    // A new browser must restore the existing account QR KEY, never create
+    // a second one just because this device has no local copy yet.
     let cloudBackupExists = true;
     try {
         cloudBackupExists = await hasCloudSedaRecoveryBackup(uid);
     } catch (error) {
         console.warn('[SEDA recovery] Cloud backup discovery unavailable:', error?.code || error);
     }
-    if (authState.user?.uid !== uid) return;
+    if (authState.user?.uid !== uid || hasSeenSedaRecoveryWelcome(uid)) return;
 
     modal.dataset.recoveryMode = cloudBackupExists ? 'restore' : 'create';
     const action = document.getElementById('openSedaRecoverySetupBtn');
     if (action) action.textContent = cloudBackupExists
         ? 'Открыть настройки и восстановить QR KEY'
         : 'Открыть настройки и создать QR KEY';
+
+    // Show the reminder only once per account on this browser/device.
+    // The QR controls remain available manually in Settings at any time.
+    markSedaRecoveryWelcomeSeen(uid);
     modal.classList.add('active');
 }
 
