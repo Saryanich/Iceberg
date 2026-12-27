@@ -3065,11 +3065,11 @@ function normalizePeerPublicProfile(source = {}) {
 
     // Do not use ?? here: an empty firstName/lastName field must not hide a
     // populated legacy alias such as first_name or surname.
-    if (has('firstName', 'first_name', 'givenName')) {
-        normalized.firstName = firstNonEmpty(profile.firstName, profile.first_name, profile.givenName);
+    if (has('firstName', 'first_name', 'givenName', 'given_name', 'nameFirst')) {
+        normalized.firstName = firstNonEmpty(profile.firstName, profile.first_name, profile.givenName, profile.given_name, profile.nameFirst);
     }
-    if (has('lastName', 'last_name', 'surname')) {
-        normalized.lastName = firstNonEmpty(profile.lastName, profile.last_name, profile.surname);
+    if (has('lastName', 'last_name', 'surname', 'familyName', 'family_name')) {
+        normalized.lastName = firstNonEmpty(profile.lastName, profile.last_name, profile.surname, profile.familyName, profile.family_name);
     }
     if (has('nickname', 'username')) {
         normalized.nickname = firstNonEmpty(profile.nickname, profile.username);
@@ -3078,8 +3078,8 @@ function normalizePeerPublicProfile(source = {}) {
         normalized.avatar = profile.avatar || profile.photoURL || profile.photoUrl || profile.photo || null;
     }
     const fullName = [normalized.firstName, normalized.lastName].filter(Boolean).join(' ');
-    if (fullName || has('displayName', 'name')) {
-        normalized.displayName = fullName || firstNonEmpty(profile.displayName, profile.name);
+    if (fullName || has('displayName', 'fullName', 'fio', 'name')) {
+        normalized.displayName = fullName || firstNonEmpty(profile.displayName, profile.fullName, profile.fio, profile.name);
     }
     return normalized;
 }
