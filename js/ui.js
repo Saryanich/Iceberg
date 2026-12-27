@@ -1822,7 +1822,7 @@ export async function showContactCard(contact, refreshProfile = true) {
     // Render from the saved contact immediately. Refresh the public projection
     // without holding the click handler or replacing a different contact's card.
     if (refreshProfile) {
-        getDoc(doc(db, 'public_profiles', profile.uid)).then(snapshot => {
+        getDocFromServer(doc(db, 'public_profiles', profile.uid)).then(snapshot => {
             if (!snapshot.exists() || !modal.isConnected ||
                 !modal.classList.contains('active') ||
                 modal.dataset.contactUid !== profile.uid) return;
@@ -3053,13 +3053,25 @@ let peerProfileRefreshTimer = null;
 
 function normalizePeerPublicProfile(source = {}) {
     const profile = source && typeof source === 'object' ? source : {};
-    const firstName = String(profile.firstName ?? profile.first_name ?? profile.givenName ?? '').trim();
-    const lastName = String(profile.lastName ?? profile.last_name ?? profile.surname ?? '').trim();
-    const nickname = String(profile.nickname ?? profile.username ?? '').trim();
-    const avatar = profile.avatar ?? profile.photoURL ?? profile.photoUrl ?? profile.photo ?? null;
-    const fullName = [firstName, lastName].filter(Boolean).join(' ');
-    return { ...profile, firstName, lastName, nickname, avatar,
-        displayName: fullName || String(profile.displayName || profile.name || '').trim() };
+    const normalized = { ...profile };
+    const has = (...keys) => keys.some(key => Object.prototype.hasOwnProperty.call(profile, key));
+    if (has('firstName', 'first_name', 'givenName')) {
+        normalized.firstName = String(profile.firstName ?? profile.first_name ?? profile.givenName ?? '').trim();
+    }
+    if (has('lastName', 'last_name', 'surname')) {
+        normalized.lastName = String(profile.lastName ?? profile.last_name ?? profile.surname ?? '').trim();
+    }
+    if (has('nickname', 'username')) {
+        normalized.nickname = String(profile.nickname ?? profile.username ?? '').trim();
+    }
+    if (has('avatar', 'photoURL', 'photoUrl', 'photo')) {
+        normalized.avatar = profile.avatar ?? profile.photoURL ?? profile.photoUrl ?? profile.photo ?? null;
+    }
+    const fullName = [normalized.firstName, normalized.lastName].filter(Boolean).join(' ');
+    if (fullName || has('displayName', 'name')) {
+        normalized.displayName = fullName || String(profile.displayName || profile.name || '').trim();
+    }
+    return normalized;
 }
 function peerDisplayName(source) {
     const profile = normalizePeerPublicProfile(source);
