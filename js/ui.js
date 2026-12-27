@@ -1168,7 +1168,7 @@ export async function loadChats(forceRefresh = false) {
             try {
                 const peerSnapshot = await getDocFromServer(doc(db, 'public_profiles', chat.uid));
                 if (!peerSnapshot.exists()) return;
-                const profile = peerSnapshot.data() || {};
+                const profile = normalizePeerPublicProfile(peerSnapshot.data() || {});
                 for (const key of ['globalId', 'nickname', 'firstName', 'lastName', 'displayName', 'avatar', 'mood']) {
                     if (Object.prototype.hasOwnProperty.call(profile, key)) chat[key] = profile[key];
                 }
@@ -1449,8 +1449,12 @@ function renderChatItem(chat, displayPreview = '') {
     const nameRow = document.createElement('div'); nameRow.className = 'name-row';
     const nameSpan = document.createElement('span'); nameSpan.className = 'item-name';
     nameSpan.textContent = peerDisplayName(chat);
-    nameSpan.title = chat.nickname || chat.globalId || '';
+    nameSpan.title = [peerDisplayName(chat), peerUsername(chat)].filter(Boolean).join(' · ');
     nameRow.appendChild(nameSpan);
+    const identity = document.createElement('div');
+    identity.className = 'peer-username';
+    identity.textContent = peerUsername(chat);
+    identity.hidden = !identity.textContent;
     if (chat.pinned || chat.lockHash) {
         const state = document.createElement('span'); state.className = 'chat-state-icons';
         if (chat.pinned) state.appendChild(icebergIcon('pin', 13));
@@ -1466,7 +1470,9 @@ function renderChatItem(chat, displayPreview = '') {
     meta.appendChild(time);
     const unreadCount = Math.max(0, Number(chat.unreadCount || 0));
     if (unreadCount > 0) { const unread = document.createElement('span'); unread.className = 'chat-unread-count'; unread.textContent = unreadCount > 99 ? '99+' : String(unreadCount); meta.appendChild(unread); }
-    info.append(nameRow, sub, meta);
+    info.append(nameRow);
+    if (!identity.hidden) info.appendChild(identity);
+    info.append(sub, meta);
     const menuButton = document.createElement('button'); menuButton.type = 'button'; menuButton.className = 'chat-menu-trigger';
     menuButton.appendChild(icebergIcon('more', 21)); menuButton.setAttribute('aria-label', 'Меню чата');
     menuButton.onclick = event => { event.stopPropagation(); const rect = menuButton.getBoundingClientRect(); openChatContextMenu(chat, rect.right, rect.bottom + 6); };
@@ -1650,12 +1656,8 @@ export async function loadContacts(forceRefresh = false) {
             try {
                 const snapshot = await getDocFromServer(doc(db, 'public_profiles', contact.uid));
                 if (!snapshot.exists()) return contact;
-                const profile = snapshot.data() || {};
-                const refreshed = { ...contact };
-                for (const key of ['globalId', 'nickname', 'firstName', 'lastName', 'displayName', 'avatar', 'mood']) {
-                    if (Object.prototype.hasOwnProperty.call(profile, key)) refreshed[key] = profile[key];
-                }
-                return refreshed;
+                const profile = normalizePeerPublicProfile(snapshot.data() || {});
+                return { ...contact, ...profile, uid: contact.uid };
             } catch (error) {
                 console.debug('[Contacts] Public profile refresh failed:', contact.uid, error?.code || '');
                 return contact;
@@ -1824,7 +1826,7 @@ export async function showContactCard(contact, refreshProfile = true) {
             if (!snapshot.exists() || !modal.isConnected ||
                 !modal.classList.contains('active') ||
                 modal.dataset.contactUid !== profile.uid) return;
-            showContactCard({ ...profile, ...snapshot.data(), uid: profile.uid }, false);
+            showContactCard({ ...profile, ...normalizePeerPublicProfile(snapshot.data()), uid: profile.uid }, false);
         }).catch(error => {
             console.debug('[Contact card] Public profile refresh unavailable:', error?.code || error);
         });
@@ -2761,7 +2763,12 @@ function renderChatHeader() {
 
     if (c) {
         nameEl.textContent = peerDisplayName(c);
-        nameEl.title = c.nickname || c.globalId || '';
+        nameEl.title = [peerDisplayName(c), peerUsername(c)].filter(Boolean).join(' · ');
+        const usernameEl = document.getElementById('chatUsername');
+        if (usernameEl) {
+            usernameEl.textContent = peerUsername(c);
+            usernameEl.hidden = !usernameEl.textContent;
+        }
         if (c.avatar) {
             const img = document.createElement('img');
             img.src = c.avatar;
@@ -2772,6 +2779,8 @@ function renderChatHeader() {
         statusEl.dataset.presence = '';
         setDirectChatStatus('');
     } else if (g) {
+        const usernameEl = document.getElementById('chatUsername');
+        if (usernameEl) { usernameEl.textContent = ''; usernameEl.hidden = true; }
         nameEl.textContent = g.name || 'Группа';
         if (g.avatar) {
             const img = document.createElement('img');
@@ -2781,6 +2790,8 @@ function renderChatHeader() {
         } else avEl.textContent = '👥';
         statusEl.textContent = '';
     } else if (ch) {
+        const usernameEl = document.getElementById('chatUsername');
+        if (usernameEl) { usernameEl.textContent = ''; usernameEl.hidden = true; }
         nameEl.textContent = ch.name || 'Канал';
         if (ch.avatar) {
             const img = document.createElement('img');
@@ -3040,17 +3051,33 @@ const peerProfileUnsubscribers = new Map();
 let peerProfileSubscriptionUid = null;
 let peerProfileRefreshTimer = null;
 
-function peerDisplayName(profile) {
-    const fullName = [profile?.firstName, profile?.lastName]
-        .map(value => String(value || '').trim()).filter(Boolean).join(' ');
-    return fullName || profile?.displayName || profile?.nickname || profile?.globalId || 'Пользователь';
+function normalizePeerPublicProfile(source = {}) {
+    const profile = source && typeof source === 'object' ? source : {};
+    const firstName = String(profile.firstName ?? profile.first_name ?? profile.givenName ?? '').trim();
+    const lastName = String(profile.lastName ?? profile.last_name ?? profile.surname ?? '').trim();
+    const nickname = String(profile.nickname ?? profile.username ?? '').trim();
+    const avatar = profile.avatar ?? profile.photoURL ?? profile.photoUrl ?? profile.photo ?? null;
+    const fullName = [firstName, lastName].filter(Boolean).join(' ');
+    return { ...profile, firstName, lastName, nickname, avatar,
+        displayName: fullName || String(profile.displayName || profile.name || '').trim() };
+}
+function peerDisplayName(source) {
+    const profile = normalizePeerPublicProfile(source);
+    const fullName = [profile.firstName, profile.lastName].map(value => String(value || '').trim()).filter(Boolean).join(' ');
+    return fullName || profile.displayName || profile.nickname || profile.globalId || 'Пользователь';
+}
+function peerUsername(source) {
+    const profile = normalizePeerPublicProfile(source);
+    const username = String(profile.nickname || '').trim().replace(/^@+/, '');
+    return username ? '@' + username : '';
 }
 
 function applyPeerPublicProfile(peerUid, publicProfile, ownerUid) {
     if (authState.user?.uid !== ownerUid || !authState.userData) return;
+    const normalizedProfile = normalizePeerPublicProfile(publicProfile);
     const fields = {};
     for (const key of ['globalId', 'nickname', 'firstName', 'lastName', 'displayName', 'avatar', 'mood']) {
-        if (Object.prototype.hasOwnProperty.call(publicProfile, key)) fields[key] = publicProfile[key];
+        if (Object.prototype.hasOwnProperty.call(normalizedProfile, key)) fields[key] = normalizedProfile[key];
     }
     const mergePeer = item => item?.uid === peerUid ? { ...item, ...fields } : item;
     const contacts = ensureArray(authState.userData.contacts).map(mergePeer);
@@ -3134,7 +3161,7 @@ async function showIncomingMessageIsland(threadId, threadData, uid) {
     if (!contact) {
         try {
             const profile = await getDoc(doc(db, 'public_profiles', peerUid));
-            if (profile.exists()) contact = { uid: peerUid, ...profile.data(), isGroup: false };
+            if (profile.exists()) contact = { uid: peerUid, ...normalizePeerPublicProfile(profile.data()), isGroup: false };
         } catch (error) {
             console.debug('[Incoming island] Contact profile unavailable:', error?.code || '');
         }
@@ -3187,6 +3214,9 @@ async function showIncomingMessageIsland(threadId, threadData, uid) {
             threadId,
             globalId: contact.globalId || '',
             nickname: contact.nickname || '',
+            firstName: contact.firstName || '',
+            lastName: contact.lastName || '',
+            displayName: contact.displayName || '',
             email: contact.email || '',
             avatar: contact.avatar || null,
             mood: contact.mood || null,
@@ -5863,6 +5893,9 @@ export async function openChatWithContact(contact) {
             uid: contact.uid,
             globalId: contact.globalId || '',
             nickname: contact.nickname || '',
+            firstName: contact.firstName || '',
+            lastName: contact.lastName || '',
+            displayName: contact.displayName || '',
             email: contact.email || '',
             avatar: contact.avatar || null,
             mood: contact.mood || null,
