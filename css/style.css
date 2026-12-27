@@ -7100,3 +7100,88 @@ body.theme-aurora {
     color: var(--text-primary);
 }
 .seda-recovery-event strong { font-size: 13px; line-height: 1.3; }
+
+
+/* Android + Chromium: keep the Iceberg brand strip visible above every mobile chat. */
+@media (max-width: 768px) {
+    #chatScreen.show-on-mobile {
+        position: relative;
+        min-height: 0;
+    }
+    #chatScreen.show-on-mobile::before {
+        content: "АЙСБЕРГ";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 38px;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 18px;
+        color: var(--text-primary);
+        background: var(--bg-secondary);
+        border-bottom: 1px solid var(--border);
+        font-size: 16px;
+        line-height: 1;
+        font-weight: 850;
+        letter-spacing: .16em;
+        z-index: 12;
+        pointer-events: none;
+    }
+    #chatScreen.show-on-mobile .chat-header {
+        margin-top: 38px !important;
+    }
+}
+
+/* Voice messages remain visibly represented even while an encrypted attachment is loading. */
+#chatScreen .chat-msg-audio {
+    display: block;
+    width: min(280px, 100%);
+    min-width: 220px;
+    max-width: 100%;
+    min-height: 42px;
+    margin: 4px 0 2px;
+    color-scheme: dark;
+}
+#chatScreen .chat-msg-audio-pending {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: min(280px, 100%);
+    min-width: 190px;
+    min-height: 48px;
+    box-sizing: border-box;
+    margin: 4px 0 2px;
+    padding: 9px 12px;
+    border: 1px solid rgba(151, 190, 218, .24);
+    border-radius: 12px;
+    background: rgba(130, 177, 210, .12);
+    color: var(--text-primary);
+    font-size: 13px;
+    line-height: 1.35;
+}
+#chatScreen .chat-msg-audio-pending .audio-pending-icon {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(103, 180, 226, .2);
+    color: #b9dcf4;
+    font-size: 15px;
+}
+#chatScreen .chat-msg-audio-pending .audio-pending-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+    #chatScreen .chat-msg-audio,
+    #chatScreen .chat-msg-audio-pending {
+        width: min(260px, 100%);
+        min-width: 0;
+    }
+}
