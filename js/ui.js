@@ -1078,12 +1078,13 @@ export async function loadChats(forceRefresh = false) {
             if (!forceRefresh && cachedThreadIndex && Date.now() - cachedThreadIndex.checkedAt < 10000) {
                 threadRows = cachedThreadIndex.rows;
             } else {
-                const threads = await getDocs(query(
+                const threadQuery = query(
                     collection(db, 'messages'),
                     where('kind', '==', 'direct'),
                     where('participants', 'array-contains', uid),
                     limit(100)
-                ));
+                );
+                const threads = forceRefresh ? await getDocsFromServer(threadQuery) : await getDocs(threadQuery);
                 threadRows = threads.docs.map(thread => ({ id: thread.id, data: thread.data() }));
                 directThreadIndexCache.set(uid, { rows: threadRows, checkedAt: Date.now() });
             }
@@ -1161,6 +1162,22 @@ export async function loadChats(forceRefresh = false) {
         }
     }
 
+    if (forceRefresh && navigator.onLine) {
+        await mapWithConcurrency(chats, 6, async chat => {
+            if (!chat?.uid || chat.isGroup || chat.isChannel) return;
+            try {
+                const peerSnapshot = await getDocFromServer(doc(db, 'public_profiles', chat.uid));
+                if (!peerSnapshot.exists()) return;
+                const profile = peerSnapshot.data() || {};
+                for (const key of ['globalId', 'nickname', 'firstName', 'lastName', 'displayName', 'avatar', 'mood']) {
+                    if (Object.prototype.hasOwnProperty.call(profile, key)) chat[key] = profile[key];
+                }
+            } catch (error) {
+                console.debug('[loadChats] Could not refresh peer profile:', chat.uid, error?.code || '');
+            }
+        });
+    }
+
     const localPreviewByUid = new Map();
 
     // One bounded query per direct chat supplies both the latest preview and unread
@@ -1183,11 +1200,14 @@ export async function loadChats(forceRefresh = false) {
             }
 
             try {
-                const snapshot = await getDocs(query(
+                const messagesQuery = query(
                     collection(db, 'messages', chatId, 'msgs'),
                     orderBy('timestamp', 'desc'),
                     limit(200)
-                ));
+                );
+                const snapshot = forceRefresh
+                    ? await getDocsFromServer(messagesQuery)
+                    : await getDocs(messagesQuery);
                 if (authState.user?.uid !== uid) return;
 
                 const documents = snapshot.docs;
@@ -1260,7 +1280,8 @@ export async function loadChats(forceRefresh = false) {
                 const visibilityKey = uid + ':' + chatId;
                 let markerEntry = chatVisibilityMarkerCache.get(visibilityKey);
                 if (!markerEntry || Date.now() - markerEntry.checkedAt >= 5000) {
-                    const hiddenSnap = await getDoc(doc(db, 'chat_clears', uid, 'items', chatId));
+                    const hiddenRef = doc(db, 'chat_clears', uid, 'items', chatId);
+                    const hiddenSnap = forceRefresh ? await getDocFromServer(hiddenRef) : await getDoc(hiddenRef);
                     markerEntry = { marker: hiddenSnap.exists() ? hiddenSnap.data() : null, checkedAt: Date.now() };
                     chatVisibilityMarkerCache.set(visibilityKey, markerEntry);
                 }
@@ -1620,11 +1641,35 @@ export async function renderStoriesBar() {
         bar.appendChild(button);
     });
 }
-export async function loadContacts() {
-    const contacts = ensureArray(authState.userData?.contacts);
+export async function loadContacts(forceRefresh = false) {
+    const uid = authState.user?.uid;
+    let contacts = ensureArray(authState.userData?.contacts);
+    if (forceRefresh && uid && navigator.onLine) {
+        contacts = await mapWithConcurrency(contacts, 6, async contact => {
+            if (!contact?.uid || contact.uid === uid) return contact;
+            try {
+                const snapshot = await getDocFromServer(doc(db, 'public_profiles', contact.uid));
+                if (!snapshot.exists()) return contact;
+                const profile = snapshot.data() || {};
+                const refreshed = { ...contact };
+                for (const key of ['globalId', 'nickname', 'firstName', 'lastName', 'displayName', 'avatar', 'mood']) {
+                    if (Object.prototype.hasOwnProperty.call(profile, key)) refreshed[key] = profile[key];
+                }
+                return refreshed;
+            } catch (error) {
+                console.debug('[Contacts] Public profile refresh failed:', contact.uid, error?.code || '');
+                return contact;
+            }
+        });
+        if (authState.user?.uid !== uid) return;
+        if (authState.userData) authState.userData.contacts = contacts;
+        DB.Lists.setContacts(uid, contacts).catch(error =>
+            console.warn('[Contacts] Local cache unavailable:', error?.message || error)
+        );
+    }
     subscribePeerProfileUpdates();
     const c = document.getElementById('contactsList');
-    // Story queries can fan out across many contacts; do not block the contact list on them.
+    // Story documents are fetched from the server by renderStoriesBar().
     renderStoriesBar().catch(error => console.warn('[Contacts] Stories refresh failed:', error));
     if (!c) return;
     if (!contacts.length) {
@@ -1639,7 +1684,7 @@ export async function loadContacts() {
     for (const contact of sorted) {
         c.appendChild(renderContactItem(contact));
     }
-    await loadGroups();
+    await loadGroups(forceRefresh);
 }
 
 function renderContactItem(contact) {
@@ -2053,14 +2098,15 @@ export async function deleteCurrentStory() {
     }
 }
 
-export async function loadGroups() {
+export async function loadGroups(forceRefresh = false) {
     const uid = authState.user?.uid;
     const list = document.getElementById('groupsList');
     if (!list) return;
     let groups = ensureArray(authState.userData?.groups);
     if (uid && navigator.onLine) {
         try {
-            const snap = await getDocs(query(collection(db, 'groups'), where('memberIds', 'array-contains', uid), limit(100)));
+            const groupsQuery = query(collection(db, 'groups'), where('memberIds', 'array-contains', uid), limit(100));
+            const snap = forceRefresh ? await getDocsFromServer(groupsQuery) : await getDocs(groupsQuery);
             // When online, trust the authoritative membership query. Merging stale
             // profile copies here would keep removed users seeing a group forever.
             const remoteGroups = snap.docs.map(d => ({ ...d.data(), id: d.id }));
@@ -2071,7 +2117,8 @@ export async function loadGroups() {
                 .filter(legacy => legacy?.id && !remoteIds.has(legacy.id));
             const verifiedLegacy = await mapWithConcurrency(legacyGroups, 6, async legacy => {
                 try {
-                    const legacySnap = await getDoc(doc(db, 'groups', legacy.id));
+                    const legacyRef = doc(db, 'groups', legacy.id);
+                    const legacySnap = forceRefresh ? await getDocFromServer(legacyRef) : await getDoc(legacyRef);
                     if (!legacySnap.exists()) return null;
                     const data = legacySnap.data();
                     const legacyMembers = Array.isArray(data.members) ? data.members : [];
@@ -2158,7 +2205,7 @@ export async function loadGroups() {
     }
 }
 
-export async function loadChannels() {
+export async function loadChannels(forceRefresh = false) {
     const uid = authState.user?.uid;
     const list = document.getElementById('channelsList');
     if (!list) return;
@@ -2178,11 +2225,12 @@ export async function loadChannels() {
         const verified = new Map();
         const membershipQueries = await Promise.all(['members', 'memberIds'].map(async field => {
             try {
-                return await getDocs(query(
+                const membershipQuery = query(
                     collection(db, 'channels'),
                     where(field, 'array-contains', uid),
                     limit(100)
-                ));
+                );
+                return forceRefresh ? await getDocsFromServer(membershipQuery) : await getDocs(membershipQuery);
             } catch (error) {
                 console.warn('[Channels] Membership query failed for ' + field + ':', error?.code || error);
                 return null;
@@ -2204,7 +2252,8 @@ export async function loadChannels() {
         const missingCandidates = [...candidates.values()].filter(candidate => !verified.has(candidate.id));
         const legacyChannels = await mapWithConcurrency(missingCandidates, 6, async candidate => {
             try {
-                const snap = await getDoc(doc(db, 'channels', candidate.id));
+                const channelRef = doc(db, 'channels', candidate.id);
+                const snap = forceRefresh ? await getDocFromServer(channelRef) : await getDoc(channelRef);
                 if (!snap.exists()) return null;
                 const data = snap.data();
                 const members = Array.isArray(data.members) ? data.members : [];
