@@ -3054,22 +3054,32 @@ let peerProfileRefreshTimer = null;
 function normalizePeerPublicProfile(source = {}) {
     const profile = source && typeof source === 'object' ? source : {};
     const normalized = { ...profile };
+    const firstNonEmpty = (...values) => {
+        for (const value of values) {
+            const text = String(value ?? '').trim();
+            if (text) return text;
+        }
+        return '';
+    };
     const has = (...keys) => keys.some(key => Object.prototype.hasOwnProperty.call(profile, key));
+
+    // Do not use ?? here: an empty firstName/lastName field must not hide a
+    // populated legacy alias such as first_name or surname.
     if (has('firstName', 'first_name', 'givenName')) {
-        normalized.firstName = String(profile.firstName ?? profile.first_name ?? profile.givenName ?? '').trim();
+        normalized.firstName = firstNonEmpty(profile.firstName, profile.first_name, profile.givenName);
     }
     if (has('lastName', 'last_name', 'surname')) {
-        normalized.lastName = String(profile.lastName ?? profile.last_name ?? profile.surname ?? '').trim();
+        normalized.lastName = firstNonEmpty(profile.lastName, profile.last_name, profile.surname);
     }
     if (has('nickname', 'username')) {
-        normalized.nickname = String(profile.nickname ?? profile.username ?? '').trim();
+        normalized.nickname = firstNonEmpty(profile.nickname, profile.username);
     }
     if (has('avatar', 'photoURL', 'photoUrl', 'photo')) {
-        normalized.avatar = profile.avatar ?? profile.photoURL ?? profile.photoUrl ?? profile.photo ?? null;
+        normalized.avatar = profile.avatar || profile.photoURL || profile.photoUrl || profile.photo || null;
     }
     const fullName = [normalized.firstName, normalized.lastName].filter(Boolean).join(' ');
     if (fullName || has('displayName', 'name')) {
-        normalized.displayName = fullName || String(profile.displayName || profile.name || '').trim();
+        normalized.displayName = fullName || firstNonEmpty(profile.displayName, profile.name);
     }
     return normalized;
 }
