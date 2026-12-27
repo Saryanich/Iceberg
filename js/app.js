@@ -263,8 +263,16 @@ async function syncPublicProfile(user = authState.user, profile = authState.user
     const { doc, setDoc, serverTimestamp } =
         await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
     const { db } = await import('./config.js');
-    const firstName = String(profile.firstName || '').trim();
-    const lastName = String(profile.lastName || '').trim();
+    // Accept both current and legacy field names from the user's own Firebase profile.
+    // Empty canonical fields must not mask populated legacy aliases.
+    const firstName = String(
+        [profile.firstName, profile.first_name, profile.givenName]
+            .find(value => String(value || '').trim()) || ''
+    ).trim();
+    const lastName = String(
+        [profile.lastName, profile.last_name, profile.surname]
+            .find(value => String(value || '').trim()) || ''
+    ).trim();
     const publicProfile = {
         uid: user.uid,
         globalId: profile.globalId || '',
