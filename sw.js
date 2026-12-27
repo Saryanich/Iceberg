@@ -4,7 +4,7 @@
 // ⚠️ ОБЯЗАТЕЛЬНО в корне репозитория (не в js/)
 // ==================================================================
 
-const CACHE_NAME = 'iceberg-v2.0.133';
+const CACHE_NAME = 'iceberg-v2.0.134';
 const RUNTIME_CACHE = 'iceberg-runtime-v2.0.95';
 
 // Файлы, которые кэшируем при установке (app shell)
@@ -12,6 +12,9 @@ const PRECACHE_URLS = [
     './',
     './index.html',
     './manifest.json',
+    './icons/iceberg-192.svg',
+    './icons/iceberg-512.svg',
+    './js/pwa-install.js',
     './css/style.css',
     './vendor/liquid-glass/styles.css',
     './vendor/liquid-glass/glass.css',
@@ -35,7 +38,7 @@ const PRECACHE_URLS = [
     'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js',
     'https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js',
     'https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js',
-    'https://i.ibb.co/8JY0bXs/IMG-0335.jpg?v=20261024-2'
+    './icons/iceberg-192.svg'
 ];
 
 // Домены, которые НЕ кэшируем (Firebase, Firestore, аналитика)
@@ -227,8 +230,8 @@ self.addEventListener('message', (event) => {
         event.waitUntil(
             self.registration.showNotification(title || 'Айсберг', {
                 body: body || 'Новое сообщение',
-                icon: icon || 'https://i.ibb.co/8JY0bXs/IMG-0335.jpg?v=20261024-2',
-                badge: 'https://i.ibb.co/8JY0bXs/IMG-0335.jpg?v=20261024-2',
+                icon: icon || './icons/iceberg-192.svg',
+                badge: './icons/iceberg-192.svg',
                 tag: tag || 'iceberg_message',
                 renotify: true,
                 vibrate: [200, 100, 200],
@@ -295,8 +298,8 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
         self.registration.showNotification(title, {
             body,
-            icon: 'https://i.ibb.co/8JY0bXs/IMG-0335.jpg?v=20261024-2',
-            badge: 'https://i.ibb.co/8JY0bXs/IMG-0335.jpg?v=20261024-2',
+            icon: './icons/iceberg-192.svg',
+            badge: './icons/iceberg-192.svg',
             tag: payload.chatId || 'iceberg_message',
             renotify: true,
             vibrate: [200, 100, 200],
