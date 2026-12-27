@@ -7303,3 +7303,10 @@ body.theme-aurora {
     from { opacity: .72; }
     to { opacity: 1; }
 }
+
+
+/* Consistent peer identity: full name first, username as a quiet secondary line. */
+.peer-username{display:block;margin-top:1px;color:var(--text-muted);font-size:11px;line-height:1.25;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-username{display:block!important;margin:2px 0 0;color:var(--text-secondary);font-size:11px;line-height:1.2;font-weight:500}
+.chat-username[hidden]{display:none!important}
+@media(max-width:760px){.peer-username{font-size:10px}#chatScreen .chat-username{font-size:10px}}
