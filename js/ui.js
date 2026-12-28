@@ -5753,18 +5753,24 @@ function startChatMetaListener(chat) {
     const peerUid = chat?.uid;
     if (!peerUid) return;
 
-    uiState.chatMetaUnsub = onSnapshot(doc(db, 'presence', peerUid), snapshot => {
+    let peerActiveAt = 0;
+    let peerOnlineFlag = false;
+    const renderPeerPresence = () => {
         if (uiState.currentChat?.uid !== peerUid) return;
-        const data = snapshot.exists() ? snapshot.data() : {};
-        const activeAt = Number(data.activeAt || 0);
-        const online = data.online === true &&
-            activeAt > 0 &&
-            Date.now() - activeAt >= 0 &&
-            Date.now() - activeAt < 60000;
-        const label = online ? 'в сети' : 'не в сети';
+        const online = peerOnlineFlag && peerActiveAt > 0 &&
+            Date.now() - peerActiveAt >= 0 &&
+            Date.now() - peerActiveAt < 60000;
         const currentStatus = document.getElementById('chatStatus');
         if (currentStatus) currentStatus.dataset.presence = online ? 'online' : 'offline';
-        setDirectChatStatus(label);
+        setDirectChatStatus(online ? 'в сети' : 'не в сети');
+    };
+    const presenceTimer = setInterval(renderPeerPresence, 10000);
+    const stopSnapshot = onSnapshot(doc(db, 'presence', peerUid), snapshot => {
+        if (uiState.currentChat?.uid !== peerUid) return;
+        const data = snapshot.exists() ? snapshot.data() : {};
+        peerActiveAt = Number(data.activeAt || 0);
+        peerOnlineFlag = data.online === true;
+        renderPeerPresence();
     }, error => {
         console.debug('[Presence] Peer status listener failed:', error?.code || error);
         if (uiState.currentChat?.uid === peerUid) {
@@ -5773,6 +5779,10 @@ function startChatMetaListener(chat) {
             setDirectChatStatus('');
         }
     });
+    uiState.chatMetaUnsub = () => {
+        clearInterval(presenceTimer);
+        stopSnapshot();
+    };
 }
 
 let typingLastSentAt = 0;
