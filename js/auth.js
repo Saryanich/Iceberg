@@ -120,11 +120,108 @@ async function updatePublicPresence(uid, online) {
     await setDoc(doc(db, 'presence', uid), {
         uid,
         online: !!online,
+        activeAt: online ? Date.now() : 0,
         lastSeen: serverTimestamp(),
-        typing: false,
-        typingUntil: 0,
         updatedAt: serverTimestamp()
     }, { merge: true });
+}
+
+// Shared presence channel: clients publish a short-lived activity signal.
+// A missing heartbeat automatically becomes "offline" on every receiving client.
+let presenceHeartbeat = null;
+let presenceLifecycleBound = false;
+let presenceCurrentUid = null;
+
+function startPresenceHeartbeat(uid) {
+    if (!uid) return;
+    stopPresenceHeartbeat(false);
+    presenceCurrentUid = uid;
+
+    const publish = () => {
+        if (presenceCurrentUid !== uid || authState.user?.uid !== uid) return;
+        if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+        setDoc(doc(db, 'presence', uid), {
+            uid,
+            online: true,
+            activeAt: Date.now(),
+            lastSeen: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        }, { merge: true }).catch(error =>
+            console.debug('[Presence] Heartbeat not delivered:', error?.code || error)
+        );
+    };
+
+    const markInactive = () => {
+        if (presenceCurrentUid !== uid) return;
+        setDoc(doc(db, 'presence', uid), {
+            uid,
+            online: false,
+            activeAt: 0,
+            lastSeen: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        }, { merge: true }).catch(() => {});
+    };
+
+    if (!presenceLifecycleBound) {
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && presenceCurrentUid) {
+                const currentUid = presenceCurrentUid;
+                if (authState.user?.uid === currentUid) {
+                    setDoc(doc(db, 'presence', currentUid), {
+                        uid: currentUid, online: true, activeAt: Date.now(),
+                        lastSeen: serverTimestamp(), updatedAt: serverTimestamp()
+                    }, { merge: true }).catch(() => {});
+                }
+            } else if (presenceCurrentUid) {
+                setDoc(doc(db, 'presence', presenceCurrentUid), {
+                    uid: presenceCurrentUid, online: false, activeAt: 0,
+                    lastSeen: serverTimestamp(), updatedAt: serverTimestamp()
+                }, { merge: true }).catch(() => {});
+            }
+        });
+        window.addEventListener('pagehide', () => {
+            if (!presenceCurrentUid) return;
+            setDoc(doc(db, 'presence', presenceCurrentUid), {
+                uid: presenceCurrentUid, online: false, activeAt: 0,
+                lastSeen: serverTimestamp(), updatedAt: serverTimestamp()
+            }, { merge: true }).catch(() => {});
+        });
+        window.addEventListener('online', () => {
+            if (presenceCurrentUid && document.visibilityState === 'visible') {
+                setDoc(doc(db, 'presence', presenceCurrentUid), {
+                    uid: presenceCurrentUid, online: true, activeAt: Date.now(),
+                    lastSeen: serverTimestamp(), updatedAt: serverTimestamp()
+                }, { merge: true }).catch(() => {});
+            }
+        });
+        window.addEventListener('offline', () => {
+            if (presenceCurrentUid) {
+                setDoc(doc(db, 'presence', presenceCurrentUid), {
+                    uid: presenceCurrentUid, online: false, activeAt: 0,
+                    lastSeen: serverTimestamp(), updatedAt: serverTimestamp()
+                }, { merge: true }).catch(() => {});
+            }
+        });
+        presenceLifecycleBound = true;
+    }
+
+    publish();
+    presenceHeartbeat = setInterval(publish, 20000);
+}
+
+function stopPresenceHeartbeat(markOffline = true) {
+    if (presenceHeartbeat) {
+        clearInterval(presenceHeartbeat);
+        presenceHeartbeat = null;
+    }
+    const uid = presenceCurrentUid;
+    presenceCurrentUid = null;
+    if (markOffline && uid) {
+        setDoc(doc(db, 'presence', uid), {
+            uid, online: false, activeAt: 0,
+            lastSeen: serverTimestamp(), updatedAt: serverTimestamp()
+        }, { merge: true }).catch(() => {});
+    }
 }
 
 let deviceSessionUnsubscribe = null;
@@ -375,6 +472,7 @@ export async function handleAuthLogin(user, callbacks = {}) {
         updatePublicPresence(user.uid, true).catch(error =>
             console.warn('[Presence] Не удалось включить статус:', error)
         );
+        startPresenceHeartbeat(user.uid);
 
         authState.user = user; authState.userData = data;
         startDeviceSessionWatcher(user.uid);
@@ -449,6 +547,7 @@ async function syncUserFromServer(uid) {
         updatePublicPresence(uid, true).catch(error =>
             console.warn('[Presence] Не удалось обновить статус:', error)
         );
+        startPresenceHeartbeat(uid);
     } catch (e) {}
 }
 
@@ -549,6 +648,7 @@ export async function ensureProfile(user, profileData = {}) {
 
 export async function logout() {
     stopDeviceSessionWatcher();
+    stopPresenceHeartbeat(false);
     const uid = authState.user?.uid;
 
     // Clear the local session immediately; remote presence is best-effort only.
