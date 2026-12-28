@@ -250,40 +250,35 @@ export async function updateSedaRecoveryBackupIfConfigured(uid) {
 
 export async function createSedaRecoveryQr(uid) {
     if (!uid || auth.currentUser?.uid !== uid) throw new Error('Войдите в нужный Global ID перед созданием QR.');
-    const identity = await getLocalDeviceIdentity(uid, true);
     let state = readAccountRecoveryState(uid);
 
-    // One account has one permanent QR KEY. Migrate an existing legacy
-    // device-specific state instead of issuing a different key for this browser.
+    // Reuse the permanent account key, including legacy device-specific state.
+    // Showing/copying an existing QR must never depend on rebuilding the backup.
     if (!state) {
         const configured = getConfiguredRecoveryStates(uid);
-        state = configured.find(item => item.deviceId === identity.deviceId) || null;
-        if (!state) {
-            for (const candidate of configured) {
-                const savedIdentity = await DB.getDeviceIdentity(candidate.deviceId).catch(() => null);
-                if (savedIdentity?.uid === uid && savedIdentity.privateKey && savedIdentity.publicKey) {
-                    state = candidate;
-                    break;
-                }
-            }
-        }
+        state = configured[0] || null;
         if (state) saveAccountRecoveryState(uid, state);
     }
 
-    // A remote copy with no local secret can only be opened with the existing QR.
+    // Only a genuinely new account without a cloud backup may receive a new key.
     if (!state) {
         const remoteBackups = await getDocs(collection(db, 'users', uid, 'seda_recovery_backups'));
         if (!remoteBackups.empty) {
-            throw new Error('Для этого аккаунта уже существует резервная копия с постоянным QR KEY. Восстановите ранее сохранённый QR на этом устройстве. Новый ключ не создаётся.');
+            throw new Error('Постоянный QR KEY уже был создан, но его секрет не найден в хранилище этого устройства. Новый ключ не создаётся, потому что он не откроет существующую резервную копию. Нужен ранее сохранённый QR KEY.');
         }
+        const identity = await getLocalDeviceIdentity(uid, true);
         state = await getOrCreateRecoveryState(uid, identity.deviceId);
     }
 
-    const counts = await writeEncryptedBackup(uid, state);
-    return {
-        payload: QR_PREFIX + [uid, state.deviceId, state.backupId, state.secret].join('|'),
-        ...counts
-    };
+    const payload = QR_PREFIX + [uid, state.deviceId, state.backupId, state.secret].join('|');
+    let counts = null;
+    try {
+        counts = await writeEncryptedBackup(uid, state);
+    } catch (error) {
+        // Preserve the existing recovery QR even when backup refresh fails.
+        console.warn('[SEDA recovery] Existing QR shown; backup refresh skipped:', error?.message || error);
+    }
+    return { payload, ...(counts || {}) };
 }
 
 export async function restoreSedaRecoveryQr(uid, payload) {
