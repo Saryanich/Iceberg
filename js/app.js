@@ -1100,8 +1100,10 @@ function bindUIEvents() {
                 correctLevel: QRCode.CorrectLevel.H
             });
             if (qrWrap) qrWrap.hidden = false;
-            if (status) status.textContent = `Резервная копия обновлена: устройств — ${result.identityCount}, чатов с ключами — ${result.chatKeyCount}. Сам QR KEY постоянный и не меняется при следующих обновлениях. Сохраните его в безопасном месте.`;
-            showToast('Зашифрованная копия SEDA создана.', 'success', 4500);
+            if (status) status.textContent = Number.isFinite(result.identityCount)
+                ? `Резервная копия обновлена: устройств — ${result.identityCount}, чатов с ключами — ${result.chatKeyCount}. QR KEY постоянный — его можно показывать и копировать повторно.`
+                : 'Показан существующий постоянный QR KEY. Резервная копия не обновлялась; ключ остался прежним.';
+            showToast('Постоянный QR KEY готов к копированию.', 'success', 4500);
         } catch (error) {
             if (status) status.textContent = error?.message || 'Не удалось создать резервную копию SEDA.';
             showToast(error?.message || 'Не удалось создать QR SEDA.', 'error', 6500);
