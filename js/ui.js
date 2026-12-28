@@ -5563,9 +5563,9 @@ function stopSedaHandshakeWatchers() {
     for (const chatId of [...sedaKeyWaiters.keys()]) resolveSedaKeyWaiters(chatId, null);
 }
 
-function setDirectChatStatus() {
+function setDirectChatStatus(value = '') {
     const status = document.getElementById('chatStatus');
-    if (status) status.textContent = '';
+    if (status) status.textContent = value;
 }
 
 function watchSedaInitiatorHandshake(chatId) {
@@ -5746,7 +5746,33 @@ function startChatMetaListener(chat) {
         uiState.chatMetaUnsub = null;
     }
     const status = document.getElementById('chatStatus');
-    if (status) status.textContent = '';
+    if (status) {
+        status.textContent = 'не в сети';
+        status.dataset.presence = 'offline';
+    }
+    const peerUid = chat?.uid;
+    if (!peerUid) return;
+
+    uiState.chatMetaUnsub = onSnapshot(doc(db, 'presence', peerUid), snapshot => {
+        if (uiState.currentChat?.uid !== peerUid) return;
+        const data = snapshot.exists() ? snapshot.data() : {};
+        const activeAt = Number(data.activeAt || 0);
+        const online = data.online === true &&
+            activeAt > 0 &&
+            Date.now() - activeAt >= 0 &&
+            Date.now() - activeAt < 60000;
+        const label = online ? 'в сети' : 'не в сети';
+        const currentStatus = document.getElementById('chatStatus');
+        if (currentStatus) currentStatus.dataset.presence = online ? 'online' : 'offline';
+        setDirectChatStatus(label);
+    }, error => {
+        console.debug('[Presence] Peer status listener failed:', error?.code || error);
+        if (uiState.currentChat?.uid === peerUid) {
+            const currentStatus = document.getElementById('chatStatus');
+            if (currentStatus) currentStatus.dataset.presence = 'unknown';
+            setDirectChatStatus('');
+        }
+    });
 }
 
 let typingLastSentAt = 0;
