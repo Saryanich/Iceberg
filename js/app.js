@@ -67,6 +67,7 @@ import {
     notifyTyping,
     compressImage,
     showContactCard,
+    subscribePeerProfileUpdates,
     loadOwnStories,
     renderStoriesBar,
     uploadOwnStories,
@@ -288,6 +289,59 @@ async function syncPublicProfile(user = authState.user, profile = authState.user
     await setDoc(doc(db, 'public_profiles', user.uid), publicProfile);
 }
 
+let ownProfilePublicationUid = null;
+let ownProfilePublicationUnsubscribe = null;
+let ownProfilePublicationFingerprint = '';
+
+function profilePublicationFingerprint(profile = {}) {
+    return JSON.stringify([
+        profile.firstName || profile.first_name || profile.givenName || profile.given_name || '',
+        profile.lastName || profile.last_name || profile.surname || profile.familyName || profile.family_name || '',
+        profile.nickname || profile.username || '',
+        profile.globalId || '',
+        profile.avatar || profile.photoURL || profile.photoUrl || profile.photo || '',
+        profile.mood || ''
+    ]);
+}
+
+async function watchOwnProfilePublication(user) {
+    if (!user?.uid) return;
+    if (ownProfilePublicationUid === user.uid && ownProfilePublicationUnsubscribe) return;
+    try { ownProfilePublicationUnsubscribe?.(); } catch {}
+    ownProfilePublicationUid = user.uid;
+    ownProfilePublicationUnsubscribe = null;
+    ownProfilePublicationFingerprint = '';
+
+    const [{ doc, onSnapshot }, { db }] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"),
+        import('./config.js')
+    ]);
+    if (authState.user?.uid !== user.uid) return;
+
+    ownProfilePublicationUnsubscribe = onSnapshot(doc(db, 'users', user.uid), snapshot => {
+        if (!snapshot.exists() || authState.user?.uid !== user.uid) return;
+        const latest = snapshot.data() || {};
+        const fingerprint = profilePublicationFingerprint(latest);
+        if (fingerprint === ownProfilePublicationFingerprint) return;
+        ownProfilePublicationFingerprint = fingerprint;
+
+        const profileKeys = [
+            'firstName', 'lastName', 'first_name', 'last_name', 'givenName',
+            'given_name', 'surname', 'familyName', 'family_name',
+            'nickname', 'username', 'globalId', 'avatar', 'photoURL',
+            'photoUrl', 'photo', 'mood'
+        ];
+        const patch = {};
+        for (const key of profileKeys) {
+            if (Object.prototype.hasOwnProperty.call(latest, key)) patch[key] = latest[key];
+        }
+        authState.userData = { ...(authState.userData || {}), ...patch };
+        syncPublicProfile(user, latest).catch(error =>
+            console.warn('[Public profile] Live publication failed:', error?.code || error)
+        );
+    }, error => console.warn('[Public profile] Own profile listener failed:', error?.code || error));
+}
+
 // ---- Диагностика запуска: шаги и длительность видны в панели «Показать ошибки» ----
 function bootTrace(step, startedAt) {
     const ms = startedAt ? ' · ' + Math.round(performance.now() - startedAt) + ' мс' : '';
@@ -348,6 +402,8 @@ async function bootMessenger(user, userData) {
         subscribeDirectChatUpdates();
         await softBootStep('loadChannels', () => loadChannels(true));
         await softBootStep('loadContacts', () => loadContacts(true));
+        await softBootStep('watchOwnProfilePublication', () => watchOwnProfilePublication(user), 5000);
+        subscribePeerProfileUpdates();
         bootTrace('bootMessenger: завершён', bootStartedAt);
 
         (async () => {
@@ -410,6 +466,10 @@ function setupAuthState() {
         if (initialAuthRouting) return;
 
         if (!user) {
+            try { ownProfilePublicationUnsubscribe?.(); } catch {}
+            ownProfilePublicationUnsubscribe = null;
+            ownProfilePublicationUid = null;
+            ownProfilePublicationFingerprint = '';
             if (navigator.onLine) redirectToGlobalIdLogin();
             return;
         }
